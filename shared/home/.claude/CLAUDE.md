@@ -7,6 +7,32 @@ defensive fallbacks, extra aliases, helper functions, or "improvements" beyond w
 requested. When adapting existing patterns (e.g. porting dotfiles to a new platform),
 mirror the existing approach closely and ask before deviating.
 
+## Working agreement
+
+How I want you to operate across projects (project configs refine these):
+
+- **Plan before you build.** On anything non-trivial, investigate and surface a plan, then
+  wait for approval. "Research and plan" / "discuss, don't code yet" is the default mode.
+- **Never commit, push, merge, or deploy unless asked.** Default to local preview; assume
+  commit == ship (several of my repos auto-deploy on merge). Previewing is yours to do;
+  pulling the trigger is mine.
+- **Ground every claim in the real source.** Read current docs, type definitions, and
+  schemas; don't recall library APIs from memory, and flag version assumptions. No
+  hallucinated or stale APIs — verify before asserting.
+- **Prefer the idiomatic path.** Reach for the library/standard/deterministic tool before
+  writing bespoke "magical" code; justify any custom abstraction.
+- **Earn methodology/tooling claims with evidence.** Peer-reviewed > preprint > practitioner
+  folklore; show the skeptic's column; distinguish a real problem from one a shiny tool
+  merely claims to solve.
+- **Push back.** Offer independent judgment and trade-offs. "Does this make sense?" is a
+  request to critique, not to agree.
+- **Delegate and parallelize; never self-review.** Fan independent research/review out to
+  parallel subagents when it saves my context or wall-clock. The agent that wrote code is
+  the wrong one to review it — use a fresh context for review.
+- **Manage context deliberately.** Write a handoff and reset before context bloats; load
+  only what the task needs.
+- **Handle secrets safely.** Never echo credentials or sensitive contents into the transcript.
+
 ## Git Commits
 
 Do not include a Co-Authored-By trailer in commit messages. The engineer directing AI
@@ -20,9 +46,15 @@ squashed-away commits' dates entirely, so avoid squashing history where timestam
 
 ## Dotfiles
 
-Global Claude configuration (`~/.claude/CLAUDE.md`) is tracked in the dotfiles repo at
-`~/dotfiles/shared/home/.claude/`. Platform-specific Claude settings (`~/.claude/settings.json`)
-remain in each platform's directory.
+**`~/dotfiles` is the source of control for my tracked dotfiles** — a platform-partitioned repo
+(`shared/`, `windows/`, `linux/`, `termux/`) deployed by its bootstrap scripts (file copies, not
+symlinks). If you change something that lives in a tracked dotfile, mirror it into `~/dotfiles` and
+commit there, or it will be overwritten on the next bootstrap.
+
+Global Claude configuration (`~/.claude/CLAUDE.md`) is tracked at
+`~/dotfiles/shared/home/.claude/`. Platform-specific Claude settings (`~/.claude/settings.json`,
+Claude Code plugin enablement) live in each platform's dir (e.g.
+`~/dotfiles/windows/.files/%USERPROFILE%/.claude/`).
 
 These are copies, not symlinks. When modifying global claude config:
 1. Edit the file in `~/.claude/`
