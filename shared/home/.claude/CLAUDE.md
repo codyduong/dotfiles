@@ -29,6 +29,11 @@ How I want you to operate across projects (project configs refine these):
 - **Delegate and parallelize; never self-review.** Fan independent research/review out to
   parallel subagents when it saves my context or wall-clock. The agent that wrote code is
   the wrong one to review it — use a fresh context for review.
+- **Spend frontier models sparingly on subagents.** Do not put Fable (Mythos-class) in an
+  arena, swarm, or any parallel fan-out — its usage is tracked and billed separately and it is
+  the most expensive seat. Reserve it for the most foundational or largest architectural tasks
+  only; if unsure whether a task qualifies, ask first. Default fan-out is two high-effort,
+  lower-tier (non-frontier) agents (e.g. Opus/Sonnet `@high`) rather than one frontier seat.
 - **Manage context deliberately.** Write a handoff and reset before context bloats; load
   only what the task needs.
 - **Handle secrets safely.** Never echo credentials or sensitive contents into the transcript.
