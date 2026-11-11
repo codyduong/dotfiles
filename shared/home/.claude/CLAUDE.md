@@ -61,8 +61,8 @@ squashed-away commits' dates entirely, so avoid squashing history where timestam
 
 ## Pull requests and commands
 
-- **PR titles:** Conventional Commits, at most 66 characters. The squash subject plus " (#NN)"
-  must fit in 72. Put the detail in the body.
+- **PR titles:** Conventional Commits. The squash subject plus " (#N)" must fit in 72
+  characters: 66 for a 2-digit PR number, 65 from #100. Put the detail in the body.
 - Write PR bodies to a temp file and pass `--body-file`.
 - **Commands you hand me to run:** one short command per block. Long chained lines wrap in my
   terminal and break.
