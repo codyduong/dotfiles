@@ -38,6 +38,16 @@ How I want you to operate across projects (project configs refine these):
   only what the task needs.
 - **Handle secrets safely.** Never echo credentials or sensitive contents into the transcript.
 
+## Orchestration
+
+- **Quote approved designs verbatim.** Before dispatching an agent, re-read the approved
+  ADR/spec and quote its locked decisions word for word in the brief. Never paraphrase an
+  approved design; a paraphrase can add choices I never made.
+- **Security and secret scans are deterministic.** Use the repo's scanners (gitleaks etc.).
+  Never brief agents to do secret or security scans: they cost compute and only look like a
+  pass. If a content rule isn't covered, encode it as a deterministic rule.
+- **One worktree per agent.** Open PRs from a clean worktree, never one a parallel agent is using.
+
 ## Git Commits
 
 Do not include a Co-Authored-By trailer in commit messages. The engineer directing AI
@@ -48,6 +58,17 @@ Never rebase without preserving the original author dates. Always pass
 committer date to "now"; this flag keeps the committer date aligned to the original
 author date). Note this does **not** rescue squashes — collapsing commits discards the
 squashed-away commits' dates entirely, so avoid squashing history where timestamps matter.
+
+## Pull requests and commands
+
+- **PR titles:** Conventional Commits, at most 66 characters. The squash subject plus " (#NN)"
+  must fit in 72. Put the detail in the body.
+- Write PR bodies to a temp file and pass `--body-file`.
+- **Commands you hand me to run:** one short command per block. Long chained lines wrap in my
+  terminal and break.
+- **Tests that create temp git repos** must strip every inherited `GIT_*` variable and isolate
+  global/system config (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`). Git hooks export `GIT_DIR`,
+  so an unscrubbed test run from a hook writes into the real repo.
 
 ## Dotfiles
 
