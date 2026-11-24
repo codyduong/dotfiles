@@ -1,0 +1,25 @@
+# env/presets.toml (tracked). A preset is a named list of groups; `extends` unions another preset's groups in.
+# Presets are defaults: a machine's selection adds and skips on top. Same presets on every OS: items with no
+# source for a host are quietly not applicable there.
+
+[preset.base]
+description = "Every machine, headless or not"
+groups = ["dotfiles", "core", "shell", "cli"]
+
+[preset.dev]
+description = "Dev tooling; enough to ssh in and work"
+extends = ["base"]
+groups = ["dev", "cloud", "editors", "containers"]
+
+[preset.workstation]
+description = "Daily-driver desktop"
+extends = ["dev"]
+groups = ["desktop"]
+
+[preset.personal]
+description = "Home machine: workstation plus games and creative apps"
+extends = ["workstation"]
+groups = ["gaming", "creative"]
+
+# 3d-printing and debloat are add-ons, never in a preset: `tool use group:3d-printing`.
+# debloat cannot be undone (AppX removal), so it is opt-in per machine.

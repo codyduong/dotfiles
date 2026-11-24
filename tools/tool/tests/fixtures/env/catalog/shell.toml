@@ -1,0 +1,22 @@
+description = "Prompt, terminal, PowerShell profile modules"
+
+[oh-my-posh]
+windows = "mise:oh-my-posh"         # raw exe has no themes dir: the theme file is vendored in dotfiles
+
+[wezterm]
+windows = { use = "mise:github:wezterm/wezterm", asset_pattern = "WezTerm-windows-*.zip" }
+
+[windows-terminal]
+windows = { use = "winget:Microsoft.WindowsTerminal", lock = "ignore" }   # MSIX, serviced by the Store path
+
+[psfzf]
+windows = { use = "psgallery:PSFzf", version = "2.5.22" }   # hand pin from v1: beats the lock, never recorded
+
+[posh-git]
+windows = "psgallery:posh-git"      # PSGallery versions are immutable: a real lock
+
+[psreadline]
+windows = { use = "psgallery:PSReadLine", prerelease = true }
+
+[meslo-font]
+windows = "script:meslo-font"

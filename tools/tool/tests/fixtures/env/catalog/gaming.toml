@@ -1,0 +1,5 @@
+description = "Game launchers"
+
+[steam]
+windows = { use = "winget:Valve.Steam", lock = "ignore" }
+macos = { use = "brew-cask:steam", lock = "ignore" }

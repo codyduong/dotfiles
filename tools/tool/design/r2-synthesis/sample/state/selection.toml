@@ -1,0 +1,5 @@
+# ~/.config/tool/selection.toml (machine-local, untracked). Written by `tool init`, `tool use`, `tool skip`.
+machine = "laptop"
+presets = ["workstation"]
+add = ["group:3d-printing", "lazygit"]
+skip = ["zig", "chrome"]

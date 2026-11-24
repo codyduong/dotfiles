@@ -1,0 +1,5 @@
+description = "Strip inbox and consumer AppX apps (not undoable). Opt-in per machine; in no preset."
+
+[debloat-appx]
+note = "37 AppX patterns in scripts/debloat-appx/patterns.txt, current user and provisioned"
+windows = "script:debloat-appx"

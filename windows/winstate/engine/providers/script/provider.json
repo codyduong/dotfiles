@@ -1,0 +1,52 @@
+{
+  "name": "script",
+  "version": "0.1.0",
+  "description": "Escape hatch for steps no package manager covers. An entry named N runs data_dir/scripts/N/run.ps1 and is judged by data_dir/scripts/N/test.ps1 (mandatory, read-only, exit 0 = the effect holds). probe runs test.ps1; apply runs run.ps1 then re-runs test.ps1 and fails if it does not pass. The entry version is sha256 over run.ps1 + test.ps1 + the declared `inputs` (line endings normalised), so editing any of them makes the entry behind. Scripts read their inputs as JSON from $env:WINSTATE_INPUTS. Exit code 3010 from run.ps1 is treated as success plus reboot required.",
+  "protocols": [
+    1
+  ],
+  "entrypoint": {
+    "host": "pwsh",
+    "command": [
+      "{dir}/provider.ps1"
+    ]
+  },
+  "capabilities": {
+    "verbs": [
+      "probe",
+      "resolve",
+      "apply"
+    ],
+    "apply_actions": [
+      "install",
+      "upgrade"
+    ],
+    "pin": true,
+    "elevation": "per-entry",
+    "restore": "no",
+    "lock": "entries"
+  },
+  "defaults": {
+    "state": "present",
+    "elevate": "never"
+  },
+  "entry_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "unevaluatedProperties": false,
+    "properties": {
+      "inputs": {
+        "type": "object",
+        "description": "Pinned inputs (a commit SHA, a tag, a package list). Serialised to $env:WINSTATE_INPUTS and hashed into the entry version.",
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "array"
+          ]
+        }
+      }
+    }
+  }
+}

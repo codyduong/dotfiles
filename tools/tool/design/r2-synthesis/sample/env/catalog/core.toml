@@ -1,0 +1,23 @@
+description = "Needed on every machine"
+
+# Per-OS story = the tag keys. Tags, most specific first: ubuntu > debian > linux > unix > any; termux > unix > any.
+[git]
+windows = "winget:Git.Git"          # stays a host package: needed before anything else can clone
+macos = "brew:git"
+debian = "apt:git"
+fedora = "dnf:git"
+arch = "pacman:git"
+termux = "pkg:git"
+
+[uv]
+any = "mise:uv"
+termux = "pkg:uv"                   # Termux: pkg ships uv (termux-packages 0.13.9); python-build-standalone has no Android build
+
+[powershell]
+windows = "winget:Microsoft.PowerShell"   # MSIX identity (Terminal profile discovery); the aqua zip would lose it
+
+[gsudo]
+windows = "mise:gsudo"
+
+[mise-shims-path]
+windows = "script:mise-shims-path"

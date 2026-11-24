@@ -1,0 +1,51 @@
+{
+  "name": "mise",
+  "version": "0.1.0",
+  "description": "mise tool versions (core, aqua, github:, cargo:, npm:, pipx:, go: backends), driven through the mise CLI by absolute path. probe/list = one `mise ls --json`; resolve = `mise latest`; apply = `mise install tool@version` per entry, then one rewrite of the generated global fragment ~/.config/mise/conf.d/winstate.toml (exact versions). The provider never writes mise.lock; mise keeps its own.",
+  "protocols": [
+    1
+  ],
+  "entrypoint": {
+    "host": "pwsh",
+    "command": [
+      "{dir}/provider.ps1"
+    ]
+  },
+  "requires": {
+    "entries": [
+      "winget:jdx.mise"
+    ]
+  },
+  "capabilities": {
+    "verbs": [
+      "probe",
+      "resolve",
+      "apply",
+      "list"
+    ],
+    "apply_actions": [
+      "install",
+      "upgrade",
+      "remove"
+    ],
+    "pin": true,
+    "elevation": "never",
+    "restore": "yes",
+    "lock": "entries"
+  },
+  "defaults": {
+    "state": "present",
+    "elevate": "never"
+  },
+  "entry_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "unevaluatedProperties": false,
+    "properties": {
+      "version": {
+        "type": "string",
+        "description": "mise version request: a prefix such as \"24\" or \"1.26\", \"temurin-17\", \"stable\", or \"latest\". The generated fragment always records the exact installed version, never this request."
+      }
+    }
+  }
+}

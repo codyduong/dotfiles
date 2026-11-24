@@ -1,0 +1,7 @@
+# env/machines/desktop.toml: OPTIONAL tracked selection for the machine named "desktop" (open question 3).
+# Same format as the local ~/.config/tool/selection.toml. If this file exists for this machine, it is the selection.
+machine = "desktop"
+presets = ["personal"]
+add = ["group:3d-printing"]
+skip = ["zig"]
+lock_mode = "exact"

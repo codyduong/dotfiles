@@ -1,0 +1,54 @@
+description = "Command-line tools"
+
+[ripgrep]
+any = "mise:ripgrep"
+termux = "pkg:ripgrep"              # conservative: aqua-on-Android locks are unverified (design.md S6)
+
+[fd]
+any = "mise:fd"
+termux = "pkg:fd"
+
+[fzf]
+any = "mise:fzf"
+termux = "pkg:fzf"
+
+[jq]
+any = "mise:jq"
+termux = "pkg:jq"
+
+[bat]
+any = "mise:bat"
+termux = "pkg:bat"
+
+[zoxide]
+any = "mise:zoxide"
+termux = "pkg:zoxide"
+
+[delta]
+any = "mise:delta"
+termux = "pkg:git-delta"
+
+[yazi]
+any = "mise:yazi"
+termux = false                      # deliberately nothing on Termux (stops fall-through to `any`)
+
+[gh]
+any = "mise:gh"
+termux = "pkg:gh"
+
+[7zip]
+windows = "winget:7zip.7zip"        # stays: the Explorer shell extension needs the MSI
+
+[less]
+windows = "mise:github:jftuga/less-Windows"
+termux = "pkg:less"
+
+[ffmpeg]
+windows = { use = "mise:github:GyanD/codexffmpeg", version = "9.1", asset_pattern = "ffmpeg-*-full_build.zip" }
+
+[gnupg]
+windows = "winget:GnuPG.GnuPG"      # NSIS only; gpg-agent integration
+
+[lazygit]
+any = "mise:lazygit"
+termux = "pkg:lazygit"

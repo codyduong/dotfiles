@@ -1,0 +1,31 @@
+{
+  "name": "fake",
+  "version": "0.1.0",
+  "description": "Test double that speaks protocol v1 for real. Machine state lives in the JSON file named by WINSTATE_FAKE_STATE; the `behavior` key makes an entry misbehave on purpose.",
+  "protocols": [1],
+  "entrypoint": {
+    "host": "pwsh",
+    "command": ["{dir}/provider.ps1"]
+  },
+  "capabilities": {
+    "verbs": ["probe", "resolve", "apply", "list"],
+    "apply_actions": ["install", "upgrade", "remove"],
+    "pin": true,
+    "elevation": "per-entry",
+    "restore": "yes",
+    "lock": "entries"
+  },
+  "defaults": {
+    "state": "present",
+    "elevate": "never"
+  },
+  "entry_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "behavior": { "enum": ["crash", "hang", "fail", "skip", "needs-elevation", "garbage", "extra-id", "bad-schema", "env"] },
+      "version": { "type": "string" }
+    }
+  }
+}

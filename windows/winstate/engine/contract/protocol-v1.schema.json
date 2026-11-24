@@ -1,0 +1,413 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:winstate:protocol:1",
+  "title": "winstate provider protocol v1",
+  "description": "Transport: the engine launches `<entrypoint.command...> <verb>` as a child process, writes ONE Request JSON document to stdin and closes it, reads ONE Response JSON document from stdout. stderr is free-form human text (forwarded to the UI, never parsed). Exit 0 means 'a Response was produced' even if individual entries failed; non-zero means the provider crashed and every entry in the batch is reported failed(provider-crash) with the captured stderr. One call = one batch of entries; providers must not assume one-entry-per-call (process start is ~150 ms on powershell.exe, ~220 ms on pwsh, measured 2026-11-19). Versions are opaque strings: never parse or sort them (mise's package-plugin rule, UniGetUI's CompareVersions lesson); the provider says behind/ahead/equal itself through `relation`.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Request"
+    },
+    {
+      "$ref": "#/$defs/Response"
+    }
+  ],
+  "$defs": {
+    "EntryId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*:.+$",
+      "description": "<provider>:<native id>; the first colon splits."
+    },
+    "Opaque": {
+      "type": "object",
+      "description": "Provider-owned shape. The engine stores and returns it verbatim and never reads inside it."
+    },
+    "Version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Opaque string. null = none/unknown."
+    },
+    "Resolution": {
+      "enum": [
+        "pinned",
+        "accepted",
+        "floating"
+      ],
+      "description": "pinned: exact version AND artifact identity recorded, reproducible while upstream keeps the artifact. accepted: exact version recorded, no artifact identity (a ledger of what you accepted, not a reproducibility promise: 32 of 134 installed winget versions are already gone from winget-pkgs). floating: observed only, never enforced."
+    },
+    "Context": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "elevated",
+        "cache_dir",
+        "data_dir"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "const": 1
+        },
+        "elevated": {
+          "type": "boolean",
+          "description": "True when this process runs inside the elevated helper. Providers never elevate themselves."
+        },
+        "cache_dir": {
+          "type": "string",
+          "description": "Per-provider scratch/cache directory under %LOCALAPPDATA%\\winstate\\cache\\<provider>."
+        },
+        "data_dir": {
+          "type": "string",
+          "description": "The winstate data directory (read-only for providers; the engine alone writes lock/*). The script provider finds scripts/<name>/ under it."
+        }
+      }
+    },
+    "EntryRequest": {
+      "type": "object",
+      "required": [
+        "id",
+        "native_id",
+        "state",
+        "policy",
+        "native"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "native_id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "present",
+            "absent"
+          ]
+        },
+        "policy": {
+          "enum": [
+            "locked",
+            "latest",
+            "self-updating"
+          ]
+        },
+        "native": {
+          "type": "object",
+          "description": "Provider-specific catalog keys, already validated against entry_schema."
+        },
+        "lock": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/LockEntry"
+            }
+          ],
+          "description": "The lock entry for this id, or null if none exists yet."
+        },
+        "action": {
+          "enum": [
+            "install",
+            "upgrade",
+            "remove"
+          ],
+          "description": "apply only."
+        },
+        "target_version": {
+          "$ref": "#/$defs/Version",
+          "description": "apply only. Version the engine wants installed (from the lock). null on install = newest."
+        }
+      }
+    },
+    "LockEntry": {
+      "type": "object",
+      "required": [
+        "resolution",
+        "version",
+        "resolved"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "resolution": {
+          "$ref": "#/$defs/Resolution"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "resolved": {
+          "$ref": "#/$defs/Opaque"
+        }
+      },
+      "description": "What a provider resolved. The engine stamps request_digest (sha256 of canonical {native, state}) and resolved_on (the UTC date) when it writes the entry to lock/<provider>.lock.json; neither crosses the wire."
+    },
+    "Request": {
+      "type": "object",
+      "required": [
+        "verb",
+        "context",
+        "entries"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verb": {
+          "enum": [
+            "probe",
+            "resolve",
+            "apply",
+            "list"
+          ]
+        },
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "mode": {
+          "enum": [
+            "latest",
+            "observe"
+          ],
+          "description": "resolve only. latest: look up the newest version allowed by the entry's constraint (network, no install). observe: describe what is installed right now (used after apply to build `accepted` lock entries when the provider cannot resolve ahead of installing)."
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntryRequest"
+          }
+        }
+      }
+    },
+    "Diagnostic": {
+      "type": "object",
+      "required": [
+        "level",
+        "message"
+      ],
+      "properties": {
+        "level": {
+          "enum": [
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/EntryId"
+        }
+      }
+    },
+    "EnvDelta": {
+      "type": "object",
+      "description": "Process-environment changes later steps need even if the machine/user environment has not caught up (mise shims dir before the user PATH is updated). The engine applies them to its own process; children inherit.",
+      "additionalProperties": false,
+      "properties": {
+        "path_prepend": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "set": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ProbeResult": {
+      "type": "object",
+      "required": [
+        "id",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "state": {
+          "enum": [
+            "installed",
+            "missing",
+            "unknown"
+          ],
+          "description": "unknown = could not tell (never guess; `unknown` plans as blocked, not as missing)."
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "relation": {
+          "enum": [
+            "equal",
+            "behind",
+            "ahead",
+            "n/a"
+          ],
+          "description": "Installed vs the entry's `lock.version` (or target_version), decided by the provider because only it can compare its own version strings. n/a when no lock/target."
+        },
+        "update_available": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "null = provider cannot tell cheaply."
+        },
+        "detail": {
+          "type": "string"
+        }
+      }
+    },
+    "ResolveResult": {
+      "type": "object",
+      "required": [
+        "id",
+        "ok"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "lock": {
+          "$ref": "#/$defs/LockEntry"
+        },
+        "error": {
+          "$ref": "#/$defs/Failure"
+        }
+      }
+    },
+    "Failure": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "not-found",
+            "version-unavailable",
+            "needs-elevation",
+            "installer-failed",
+            "postcondition-failed",
+            "network",
+            "blocked-by-policy",
+            "invalid-entry",
+            "provider-crash",
+            "other"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        }
+      }
+    },
+    "ApplyResult": {
+      "type": "object",
+      "required": [
+        "id",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "outcome": {
+          "enum": [
+            "done",
+            "noop",
+            "degraded",
+            "skipped",
+            "failed",
+            "needs-elevation"
+          ],
+          "description": "done: reached the requested state. noop: already there. degraded: reached a weaker state than asked (installed newest because the locked version is gone); `reason` required. skipped: not applicable (platform, policy); `reason` required. failed: `error` required. needs-elevation: nothing was changed; the engine retries the entry in the elevated helper."
+        },
+        "version_after": {
+          "$ref": "#/$defs/Version"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/Failure"
+        },
+        "reboot_required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ListItem": {
+      "type": "object",
+      "required": [
+        "native_id",
+        "version"
+      ],
+      "properties": {
+        "native_id": {
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "detail": {
+          "type": "string"
+        }
+      }
+    },
+    "Response": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "results"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "const": 1
+        },
+        "results": {
+          "type": "array",
+          "description": "Exactly one result per request entry for probe/resolve/apply (the engine rejects a response with a missing or extra id as a provider bug, per mise: 'a missing entry is an error'). For list: ListItem[].",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ProbeResult"
+              },
+              {
+                "$ref": "#/$defs/ResolveResult"
+              },
+              {
+                "$ref": "#/$defs/ApplyResult"
+              },
+              {
+                "$ref": "#/$defs/ListItem"
+              }
+            ]
+          }
+        },
+        "env": {
+          "$ref": "#/$defs/EnvDelta"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
+        }
+      }
+    }
+  }
+}

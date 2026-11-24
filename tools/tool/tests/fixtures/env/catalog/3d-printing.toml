@@ -1,0 +1,7 @@
+description = "Slicers"
+
+[orcaslicer]
+windows = { use = "mise:github:OrcaSlicer/OrcaSlicer", asset_pattern = "OrcaSlicer_Windows_V*_x64_portable.zip" }
+
+[cura]
+windows = "winget:Ultimaker.Cura"

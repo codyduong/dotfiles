@@ -1,0 +1,33 @@
+{
+  "verb": "probe",
+  "context": {
+    "protocol": 1,
+    "elevated": false,
+    "cache_dir": "C:\\Users\\me\\AppData\\Local\\winstate\\cache\\winget",
+    "data_dir": "D:\\winstate-data"
+  },
+  "entries": [
+    {
+      "id": "winget:Git.Git",
+      "native_id": "Git.Git",
+      "state": "present",
+      "policy": "locked",
+      "native": {},
+      "lock": {
+        "resolution": "pinned",
+        "version": "2.53.0.3",
+        "resolved": {
+          "source": "winget"
+        }
+      }
+    },
+    {
+      "id": "winget:Valve.Steam",
+      "native_id": "Valve.Steam",
+      "state": "present",
+      "policy": "self-updating",
+      "native": {},
+      "lock": null
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "protocol": 1,
+  "results": [
+    {
+      "id": "winget:Git.Git",
+      "state": "installed",
+      "version": "2.53.0.3",
+      "relation": "equal",
+      "update_available": true
+    },
+    {
+      "id": "winget:Valve.Steam",
+      "state": "missing"
+    }
+  ],
+  "diagnostics": [
+    {
+      "level": "info",
+      "message": "probe listed installed packages with one Get-WinGetPackage call (3.4 s)"
+    }
+  ]
+}

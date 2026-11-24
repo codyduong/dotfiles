@@ -1,0 +1,61 @@
+{
+  "name": "winget",
+  "version": "0.1.0",
+  "description": "Windows Package Manager through the Microsoft.WinGet.Client PowerShell module (Get-/Find-/Install-/Update-/Uninstall-WinGetPackage), never by parsing winget CLI text. probe and list = one Get-WinGetPackage for the whole batch; resolve = Find-WinGetPackage (latest) or the installed version (observe); apply = one cmdlet call per entry inside try/catch so one failure never aborts the batch. Locks are `accepted` (version only) because the module exposes no installer hash.",
+  "protocols": [
+    1
+  ],
+  "entrypoint": {
+    "host": "pwsh",
+    "command": [
+      "{dir}/provider.ps1"
+    ]
+  },
+  "capabilities": {
+    "verbs": [
+      "probe",
+      "resolve",
+      "apply",
+      "list"
+    ],
+    "apply_actions": [
+      "install",
+      "upgrade",
+      "remove"
+    ],
+    "pin": true,
+    "elevation": "per-entry",
+    "restore": "maybe",
+    "lock": "entries"
+  },
+  "defaults": {
+    "state": "present",
+    "elevate": "auto"
+  },
+  "entry_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "unevaluatedProperties": false,
+    "properties": {
+      "version": {
+        "type": "string",
+        "description": "Exact winget version string constraint. Omitted = newest allowed by policy."
+      },
+      "scope": {
+        "enum": [
+          "user",
+          "machine"
+        ],
+        "description": "Maps to Install-WinGetPackage -Scope User | System."
+      },
+      "source": {
+        "type": "string",
+        "default": "winget"
+      },
+      "override": {
+        "type": "string",
+        "description": "Passed to the installer as -Override. Part of the request digest."
+      }
+    }
+  }
+}

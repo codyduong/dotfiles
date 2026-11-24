@@ -1,0 +1,18 @@
+{
+  "name": "noisy",
+  "version": "0.1.0",
+  "description": "Test double whose probe writes to every PowerShell stream before answering.",
+  "protocols": [1],
+  "entrypoint": {
+    "host": "pwsh",
+    "command": ["{dir}/provider.ps1"]
+  },
+  "capabilities": {
+    "verbs": ["probe", "resolve", "apply"],
+    "apply_actions": ["install"],
+    "pin": false,
+    "elevation": "never",
+    "restore": "no",
+    "lock": "none"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "protocol": 1,
+  "results": [
+    {
+      "id": "winget:Valve.Steam",
+      "outcome": "done",
+      "version_after": "2.10.91.91"
+    },
+    {
+      "id": "winget:Microsoft.PowerToys",
+      "outcome": "degraded",
+      "version_after": "0.101.0",
+      "reason": "locked version 0.98.1 is no longer listed in winget; installed newest (0.101.0). Lock not rewritten by apply; `ws upgrade` moves it.",
+      "reboot_required": false
+    }
+  ],
+  "env": {
+    "path_prepend": []
+  },
+  "diagnostics": [
+    {
+      "level": "warn",
+      "id": "winget:Microsoft.PowerToys",
+      "message": "version-unavailable: 0.98.1"
+    }
+  ]
+}

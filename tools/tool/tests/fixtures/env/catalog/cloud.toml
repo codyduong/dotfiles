@@ -1,0 +1,11 @@
+description = "Cloud CLIs"
+
+[pulumi]
+any = "mise:pulumi"                 # replaces the wrong winget id in install.ps1
+
+[gcloud]
+windows = "mise:gcloud"             # vfox plugin: lock records URLs only; disable gcloud's own updater
+
+[aws-cli]
+windows = "winget:Amazon.AWSCLI"    # no native Windows aqua build; conda:awscli lags (migrate table)
+macos = "brew:awscli"
