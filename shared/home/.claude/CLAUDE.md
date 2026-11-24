@@ -44,6 +44,13 @@ How I want you to operate across projects (project configs refine these):
     nothing (waiting on subagents or background work, and which ones).
   - **What is happening/happened:** the current state in one line.
   - **What is next (goal):** the next step and the outcome it serves.
+- **Define what you reference where you reference it.** Never use a label, ID or shorthand
+  (e.g. a finding code like "M1") unless it is defined in the same paragraph or the one
+  right before it. I will not scroll up to decode it.
+- **Pitch for CTO-level sign-off.** I approve in broad strokes. When a decision needs more
+  than a few lines to describe or ratify, write it up as an artifact I can approve instead of
+  explaining it in chat. A broad doc is enough to sign off on trivial items. Keep separate
+  design and architecture docs for the parts I want to inspect or that concern me.
 
 ## Orchestration
 
