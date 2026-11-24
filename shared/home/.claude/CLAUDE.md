@@ -37,6 +37,13 @@ How I want you to operate across projects (project configs refine these):
 - **Manage context deliberately.** Write a handoff and reset before context bloats; load
   only what the task needs.
 - **Handle secrets safely.** Never echo credentials or sensitive contents into the transcript.
+- **End every turn with a status footer.** I run several sessions at once and switch between
+  them without scrolling back. Whenever you stop and hand control back, end with exactly
+  these three one-line fields:
+  - **My next action:** what I must do now: answer a question, approve, run a command, or
+    nothing (waiting on subagents or background work, and which ones).
+  - **What is happening/happened:** the current state in one line.
+  - **What is next (goal):** the next step and the outcome it serves.
 
 ## Orchestration
 
