@@ -415,6 +415,13 @@ def test_run_process_echoes_stderr_and_keeps_it(capfd: pytest.CaptureFixture[str
     assert capfd.readouterr() == ("out\n", "mise ERROR winget install X failed with\n")
 
 
+def test_run_process_captures_a_large_stdout_while_echoing_stderr(capfd: pytest.CaptureFixture[str]) -> None:
+    script = "import sys; sys.stdout.write('x' * 200000); print('progress', file=sys.stderr)"
+    ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), True)
+    assert (ran.code, len(ran.out), ran.err) == (0, 200000, "progress\n")
+    assert capfd.readouterr() == ("", "progress\n")
+
+
 def test_the_cli_names_the_missing_mise(machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("IRERU_MISE", raising=False)
     exe = machine.home / ".local" / "bin" / ("mise.exe" if sys.platform == "win32" else "mise")

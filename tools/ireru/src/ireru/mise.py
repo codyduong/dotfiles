@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,19 +44,21 @@ Runner = Callable[[Sequence[str], Path, Mapping[str, str], bool], Ran]
 
 
 def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture: bool) -> Ran:
-    """Captured: stdout is parsed, stderr is echoed after. Streamed: stdout goes to the user, stderr is echoed line by
-    line and kept, because mise names a failed package only there (S8)."""
-    if capture:
-        done = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        sys.stderr.write(done.stderr)
-        return Ran(done.returncode, done.stdout, done.stderr)
+    """stderr is echoed line by line as it arrives (mise's progress: `lock` and the probes take minutes) and kept,
+    because mise names a failed package only there (S8). stdout is captured for parsing, or left to the user."""
     lines: list[str] = []
-    with subprocess.Popen(argv, cwd=cwd, env=env, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as p:
-        assert p.stderr is not None  # stderr=PIPE
-        for line in p.stderr:
+    out: list[str] = []
+    pipe = subprocess.PIPE if capture else None
+    with subprocess.Popen(argv, cwd=cwd, env=env, stdout=pipe, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as p:
+        stdout, stderr = p.stdout, p.stderr
+        assert stderr is not None  # stderr=PIPE
+        reader = threading.Thread(target=lambda: out.append(stdout.read() if stdout is not None else ""))
+        reader.start()  # a full stdout pipe would block the child while this thread reads stderr
+        for line in stderr:
             sys.stderr.write(line)
             lines.append(line)
-    return Ran(p.returncode, "", "".join(lines))
+        reader.join()
+    return Ran(p.returncode, "".join(out), "".join(lines))
 
 
 @dataclass(frozen=True, slots=True)
