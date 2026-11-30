@@ -26,9 +26,16 @@ rationale live there and in commit messages, not in a separate decision log.
   classic 1.x, `poetry` is a `uv tool install` script, a winget package with no version is adopted and never recorded,
   and `apply` asks then offers on a terminal. `ireru lock --check` and `ireru apply --dry-run` pass on the real catalog
   (design.md "Engine build").
-- **Not built:** `registry.py`; manager version ordering; a hand-install report for host packages; the PowerShell
-  profile half of `bootstrap.ps1` (E2; M5 says the cache steps become script items).
-- **Stale check:** `migrate/check_env.py` asserts `dotfiles` is in no preset, but the edges build put it in `base`.
+- **Review round (branch `ireru-round`):** only winget's "No version found" code retries a pin, any other install
+  failure is an error; a probed version must start with a digit; mise self-updates after the `Apply?` question; the
+  deploy summary shows blocked targets; `upgrade` names packages to mise as `kind:id`; one dotted-number version order
+  in production and tests; `select.py` (selection verbs) and `session.py` (console, PATH) split out of `apply.py`;
+  `Mise.discover`; `tests/test_mise.py` pins the CLI argv; `migrate/check_env.py` passes again. The e2e checks pass.
+- **Not built:** `registry.py`; version orders other than dotted numbers (dpkg, rpm, prereleases read as unknown); a
+  hand-install report for host packages; the PowerShell profile half of `bootstrap.ps1` (E2; M5 says the cache steps
+  become script items).
+- **Open on the review round:** the brief asked that a withheld key exit 3; design.md R3 says a skip is a warning, not
+  a failing exit, so it still exits 0. A one-line change in `_verdict` if the user wants 3.
 
 ## Checks
 
@@ -43,7 +50,9 @@ Never use plain `uv run`, which creates a `.venv` and `uv.lock`.
 
 An end-to-end check without touching the machine: point `MISE_CONFIG_DIR`, `MISE_DATA_DIR`, `MISE_CACHE_DIR` and
 `MISE_STATE_DIR` at a scratch dir, `HOME` and `USERPROFILE` at a scratch home that has `AppData/Local` (mise's sigstore
-TUF cache lives there; without it every attested tool fails `mise lock`), `IRERU_HOME` at a checkout and `IRERU_MISE` at
+TUF cache lives there; without it every attested tool fails `mise lock`), `IRERU_HOME` at a git checkout (`lock`
+lists tracked changes with git, so a plain copy fails after writing; `env/mise.lock` is not tracked, so run `lock`
+before `lock --check`) and `IRERU_MISE` at
 a mise 2026.11.14, then `uv run --script tools/ireru/run.py lock` and `... apply --dry-run`. Set `GITHUB_TOKEN` (from
 `gh auth token`) or the GitHub API rate limit stops `mise lock`. On 2026-11-30 a sigstore cache created fresh in the
 scratch home failed every attested tool ("could not load the TUF trust root"); a copy of one from an earlier run worked.

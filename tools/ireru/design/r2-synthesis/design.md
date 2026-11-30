@@ -952,10 +952,13 @@ departs from the sections above, this section wins.
   rows read `installed` and are adopted. `apply --dry-run` stages its whole config there too and writes nothing under
   `~/.config/mise`.
 - **A pin that will not install.** Graft 1's probe-before-pin (`winget show`) is not built. `apply` applies the batch; when
-  mise names a failed package (`winget install <Id> failed`, S8), that key goes to the `unoffered` policy through
-  `probe_before_pin` and the batch reruns. Each round adds a key or stops. A failure mise does not name (an apt batch) is
-  an error, not a retry. The final fragment is rendered without the failed set, so it equals what `status` compiles, and
-  `status` shows such a package `missing` with its pin until the lock is fixed.
+  mise names a failed pin with winget's "No version found" code (`winget install <Id> failed with exit code:
+  0x8a150017`, S8), that key goes to the `unoffered` policy through `probe_before_pin` and the batch reruns. Each round
+  adds a key or stops. Any other failure is an error for that key, and `apply` exits 1: one mise names with another
+  code (an installer error such as `0x80070643`, the app running), or one it does not name (an apt batch). Under `skip`
+  a withheld key is a warning and the exit stays 0 (R3); under `latest` the shortfall exits 3. The final fragment is
+  rendered without the failed set, so it equals what `status` compiles, and `status` shows such a package `missing`
+  with its pin until the lock is fixed.
 - **Always locked.** `install --locked` and `exec` run with `MISE_LOCKED=1`; `exec` also with `MISE_EXEC_AUTO_INSTALL=0`.
   A plain `mise install`, `mise use -g` or `mise upgrade` prunes the deployed lock (S3): `status` reports it `stale` and
   the next `apply` rewrites it. `mise lock` runs without `MISE_LOCKED`, which only makes it warn.
@@ -963,16 +966,26 @@ departs from the sections above, this section wins.
   fails ("Skipped due to failed dependency", observed with an isolated home; source: `ToolDeps`, cargo's
   `get_dependencies` is `["rust"]`).
 - **Scripts.** `test` then `run` then `test`, under `mise exec`, from `env/scripts/<id>/{test,run}.ps1` on Windows (pwsh)
-  or `.sh` elsewhere. Exit 3010 from `run` is done-pending-reboot. PATH is refreshed from the registry before each script.
-- **Which mise.** `~/.local/bin/mise[.exe]` (stage0), Termux's `$PREFIX/bin/mise`, or `$IRERU_MISE`. Every call names
-  `MISE_CONFIG_DIR` (`$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `~/.config/mise`) and runs from
-  `~/.cache/ireru`.
+  or `.sh` elsewhere. Exit 3010 from `run` is done-pending-reboot. PATH is refreshed from the registry before each
+  `test`, the one after `run` included.
+- **Which mise.** `Mise.discover` finds `~/.local/bin/mise[.exe]` (stage0), Termux's `$PREFIX/bin/mise`, or
+  `$IRERU_MISE`. Every call names `MISE_CONFIG_DIR` (`$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else
+  `~/.config/mise`) and runs from `~/.cache/ireru`. `upgrade` names host packages to mise as `kind:id`: a lock key may
+  carry a release (`apt:git@ubuntu-24.04`), which mise does not know.
+- **Modules.** `apply.py` holds the engine verbs (`apply`, `status`, `lock`, `upgrade`) and `select.py` the selection
+  verbs (`init`, `use`, `skip`, `offer`); they are the only modules that sequence effects. `session.py` holds the console
+  check and the PATH refresh. `select.py` imports the engine for `use`; `apply` takes `offer` as an argument, which the
+  CLI passes, so the two do not import each other.
 - **Hand installs.** `status` flags mise tools requested outside the fragment: `override` (also selected; config.toml wins,
   S4) and `hand` (not selected). Neither makes the exit actionable. Host packages installed by hand are not listed yet.
 - **On a terminal.** `apply` prints its plan, asks `Apply? [y/N]` (anything but y changes nothing), and ends with `offer`
   when an item was never offered here. Off a terminal, and for `--dry-run`, it neither asks nor offers. `use` has asked
-  already, so it runs `apply` without either. mise self-updates to the pin before the plan, so before the question.
-- **Not built.** Manager version ordering (every installed version that is not the target is `ahead-of-lock`).
+  already, so it runs `apply` without either. The plan names a mise self-update to the pin; it runs after the question
+  and the missing-lock check, as the first change, so the probe reads with the mise it found. The dotfiles line is
+  `deploy.summary`, `edited` and `blocked` targets included.
+- **Version order.** `locks.version_order` compares dotted numbers part by part, trailing zeros ignored (`1.0` is
+  `1.0.0`), as winget and NuGet do. Every other shape (a dpkg epoch or revision, an rpm release, a prerelease tag) is
+  unknown, so the policy never pins over it: `ahead-of-lock`. Production and the tests use this one order.
 - **Dependency graphs.** In a revision 2+ lock, mise 2026.11.14 records an `npm:` tool's graph (embedded aube) and a
   `pipx:` tool's graph (uv >= 0.12.10) in a sidecar dir beside the lock (`.mise/locks/<tool>/<version>/`), and `install
   --locked` refuses the tool without it. ireru writes only the fragment and `mise.lock`, so: both generated files set
@@ -981,14 +994,18 @@ departs from the sections above, this section wins.
   install except through pipx. `yarn` is classic 1.x: for Berry the yarn plugin returns no download URL, and
   `aqua:yarnpkg/berry` installs an extensionless `yarn.js` that Windows cannot run.
 - **No version.** winget lists an installed entry with no manifest version as `<`, `> 1.2` or `Unknown`
-  (`Microsoft.WindowsSDK.10.0.28000`). The probe reads it as installed with no version: adopted, never recorded in
-  `env/host.lock`, and `apply` says so once for each package the lock would record.
+  (`Microsoft.WindowsSDK.10.0.28000`). `installed_on` reads any probed version that does not start with a digit, from
+  mise or a native manager, as installed with no version: adopted, never recorded in `env/host.lock`, and `apply` says
+  so once for each package the lock would record.
 - **The real catalog** (isolated mise home, preset `personal`, the real winget, 2026-11-30). With `android-arm64`,
   `mise lock` stopped at core `bun` (no Android asset, 404) and wrote nothing, so the platform is out of `[lock]
   platforms` until S6. Without it, `ireru lock` locked 81 tools and `lock --check` passes (83 tool versions, 262
   platform entries). `apply --dry-run` exits 0: mise would install 2 winget packages, the SDK is adopted with no
   version, and `install --locked --dry-run` passes. A real `install --locked` of node, uv, yarn and
   `npm:@yaakapp/cli` from that lock into an empty mise data dir succeeded and left only the two files in the config dir.
+  Rerun after the review round (branch `ireru-round`, same setup, a fresh git snapshot of the branch as the checkout):
+  `ireru lock` 81 version changes, `lock --check` up to date (83 tool versions, 262 platform entries), `apply
+  --dry-run` exit 0 with the same 2 winget installs and the scratch config dir left empty.
 
 Edges build (2026-11-30, branch `ireru-edges`): native managers, dotfile deploy, the interactive verbs and script
 elevation. **Pending user acceptance.**
