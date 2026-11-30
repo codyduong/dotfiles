@@ -15,7 +15,7 @@ import secrets
 import sys
 import tempfile
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import IntEnum
 from pathlib import Path
 from typing import Literal, assert_never
@@ -51,6 +51,8 @@ from .loader import (
     write_atomic,
     write_host_lock,
     write_machine_code,
+    write_seen,
+    write_selection,
 )
 from .locks import (
     Downgrade,
@@ -79,20 +81,28 @@ from .model import (
     Catalog,
     Desired,
     Found,
+    GroupId,
+    GroupRef,
     ItemId,
+    ItemRef,
     LockMode,
     LockPolicy,
     Package,
     PkgId,
+    PresetId,
+    Ref,
     Seen,
     Selection,
     Tool,
     host_packages,
     pending,
     resolve,
+    selected,
     unmanaged,
 )
+from .model import pending as model_pending
 from .native import NativeManager
+from .parse import parse_ref, ref_text
 
 Managers = Mapping[Kind, NativeManager]
 
@@ -670,22 +680,152 @@ def _upgrade_preview(ctx: Context, mise: Mise, desired: Desired) -> Exit:
     return Exit.OK
 
 
+def _interactive() -> bool:
+    """Prompts only on a terminal. Anywhere else a verb takes its default and says so. Windows calls the NUL device
+    a tty too, so there the console itself must answer."""
+    if not sys.stdin.isatty():
+        return False
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    import msvcrt
+
+    try:
+        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+    except (OSError, ValueError):  # no file descriptor behind it (io.UnsupportedOperation is both): trust isatty
+        return True
+    return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_ulong())))
+
+
+def _shown(ctx: Context, path: Path) -> str:
+    for base, prefix in ((ctx.repo, ""), (Path.home(), "~/")):
+        if path.is_relative_to(base):
+            return prefix + path.relative_to(base).as_posix()
+    return str(path)
+
+
+def _save(ctx: Context, sel: Selection | None, seen: Seen) -> Path:
+    """Write the selection (None: leave it) and the history. Returns the selection's path."""
+    path = selection_path(ctx.env_dir, ctx.state_dir, ctx.code)
+    if sel is not None:
+        write_selection(path, sel)
+    if seen != ctx.seen:
+        write_seen(ctx.state_dir / "seen.toml", seen)
+    return path
+
+
+def _known(cat: Catalog, ref: Ref) -> bool:
+    match ref:
+        case ItemRef(item):
+            return item in cat.items
+        case GroupRef(group):
+            return group in cat.groups
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
+def _refs(ctx: Context, texts: Sequence[str]) -> tuple[Ref, ...] | None:
+    """`lazygit` or `group:cli`, each checked against the catalog. None after printing every unknown one."""
+    refs = tuple(parse_ref(t) for t in texts)
+    unknown = [t for t, r in zip(texts, refs) if not _known(ctx.catalog, r)]
+    for text in unknown:
+        if text.startswith("group:"):
+            print(f"error: no group `{text[6:]}`: groups are the files in env/catalog/", file=sys.stderr)
+        else:
+            print(f"error: `{text}` is not in the catalog: add it to a file in env/catalog/, then run `ireru lock`", file=sys.stderr)
+    return None if unknown else refs
+
+
+def _items(cat: Catalog, refs: Sequence[Ref]) -> frozenset[ItemId]:
+    return frozenset(selected(cat, Selection(None, (), tuple(refs), (), None)))
+
+
 def use(ctx: Context, refs: Sequence[str]) -> Exit:
-    raise NotImplementedError("selection += refs (an unknown id names the catalog file to edit); then offer to apply")
+    """Select items or groups on this machine (an explicit `use` also lifts a `skip`), then offer to apply."""
+    parsed = _refs(ctx, refs)
+    if parsed is None:
+        return Exit.ERROR
+    sel = ctx.selection
+    new = replace(sel, add=(*sel.add, *(r for r in parsed if r not in sel.add)), skip=tuple(r for r in sel.skip if r not in parsed))
+    seen = Seen(ctx.seen.offered | _items(ctx.catalog, parsed))
+    path = _save(ctx, new, seen)
+    print(f"use {' '.join(refs)}: wrote {_shown(ctx, path)}")
+    if _interactive() and input("Apply now? [y/N] ").strip().lower() in ("y", "yes"):
+        return apply(replace(ctx, selection=new, seen=seen))
+    print("`ireru apply` installs it")
+    return Exit.OK
 
 
 def skip(ctx: Context, refs: Sequence[str]) -> Exit:
-    raise NotImplementedError("selection.skip += refs; seen += refs; nothing installed is ever removed")
+    """Never install these here, and never offer them again. Nothing installed is removed."""
+    parsed = _refs(ctx, refs)
+    if parsed is None:
+        return Exit.ERROR
+    sel = ctx.selection
+    new = replace(sel, add=tuple(r for r in sel.add if r not in parsed), skip=(*sel.skip, *(r for r in parsed if r not in sel.skip)))
+    path = _save(ctx, new, Seen(ctx.seen.offered | _items(ctx.catalog, parsed)))
+    print(f"skip {' '.join(refs)}: wrote {_shown(ctx, path)}. Nothing installed is removed.")
+    return Exit.OK
 
 
 def offer(ctx: Context) -> Exit:
-    raise NotImplementedError("each model.pending: (a)dd / (n)ot now -> seen / (s)kip forever -> skip. TTY only; else list")
+    """Ask once about each item that applies here and was never selected, skipped or offered. Off a terminal, list
+    them and record nothing."""
+    pending = model_pending(ctx.catalog, ctx.selection, ctx.seen, ctx.host)
+    if not pending:
+        print("nothing new to offer")
+        return Exit.OK
+    if not _interactive():
+        print("not decided on this machine (`ireru use <id>` or `ireru skip <id>`):")
+        for iid in pending:
+            print(f"  {iid} ({ctx.catalog.items[iid].group})")
+        return Exit.OK
+    add: list[Ref] = []
+    skipped: list[Ref] = []
+    for iid in pending:
+        item = ctx.catalog.items[iid]
+        print(f"{iid} ({item.group})" + (f": {item.note}" if item.note else ""))
+        answer = None
+        while answer not in ("", "a", "n", "s"):
+            answer = input("  (a)dd / (n)ot now / (s)kip forever [n]: ").strip().lower()
+        if answer == "a":
+            add.append(ItemRef(iid))
+        elif answer == "s":
+            skipped.append(ItemRef(iid))
+    sel = ctx.selection
+    new = replace(sel, add=(*sel.add, *add), skip=(*sel.skip, *skipped)) if add or skipped else None
+    path = _save(ctx, new, Seen(ctx.seen.offered | frozenset(pending)))
+    if new is not None:
+        print(f"wrote {_shown(ctx, path)}")
+    if add:
+        print("`ireru apply` installs " + " ".join(ref_text(r) for r in add))
+    return Exit.OK
+
+
+def _pick(prompt: str, default: Sequence[str], choices: Sequence[str]) -> tuple[str, ...]:
+    """Names separated by spaces or commas; enter takes the default, `none` picks nothing."""
+    while True:
+        answer = input(f"{prompt} [{' '.join(default) or 'none'}]: ").replace(",", " ").split()
+        if not answer:
+            return tuple(default)
+        if answer == ["none"]:
+            return ()
+        if not (unknown := [a for a in answer if a not in choices]):
+            return tuple(dict.fromkeys(answer))
+        print(f"  not one of these: {' '.join(unknown)}")
+
+
+def _listing(label: str, rows: Sequence[str]) -> None:
+    for i, row in enumerate(rows):
+        print(f"{label if i == 0 else '':<10}{row}")
 
 
 def init(ctx: Context) -> Exit:
-    """Give this machine its code and print it. Picking presets and add-ons and writing the selection: not built yet.
+    """Give this machine its code, then pick presets and add-ons and write the selection. Every item that applies here
+    is recorded as offered, so `offer` asks only about what arrives later.
 
-    A stored code always wins, so only the first run, or one that replaces a broken machine.toml, derives one."""
+    A stored code always wins, so only the first run, or one that replaces a broken machine.toml, derives one. Off a
+    terminal: an existing selection is kept, and a new one gets the first preset in env/presets.toml."""
     path = ctx.state_dir / "machine.toml"
     try:
         code = load_machine_code(path)
@@ -697,4 +837,39 @@ def init(ctx: Context) -> Exit:
         code = derive(os_id) if os_id is not None else MachineCode(secrets.token_hex(3))
         write_machine_code(path, code)
     print(f"this machine is {code}")
-    raise NotImplementedError("pick presets + add-ons; write selection; mark every item that applies here as seen")
+    ctx = replace(ctx, code=code)  # load_context did not read the code, so it read the local selection
+    sel_path = selection_path(ctx.env_dir, ctx.state_dir, code)
+    sel, warnings = load_selection(sel_path, code, ctx.catalog)
+    if sel_path != ctx.state_dir / "selection.toml":
+        for warning in warnings:
+            print(f"warning: {warning}", file=sys.stderr)
+    cat = ctx.catalog
+    print(f"Host: {ctx.host.family} (tags: {' '.join(ctx.host.tags)})")
+    in_presets = {g for p in cat.presets.values() for g in p.groups}
+    here = {i.group for i in cat.items.values() if i.sources_for(ctx.host)}
+    addons = [g for g in cat.groups if g not in in_presets and g in here]
+    chosen: list[str] = [r.group for r in sel.add if isinstance(r, GroupRef) and r.group in addons]
+    presets: tuple[str, ...] = sel.presets or (next(iter(cat.presets)),)
+    if interactive := _interactive():
+        _listing("Presets:", [f"{p.id} ({'+' if p.extends else ''}{' '.join(p.groups)})" for p in cat.presets.values()])
+        presets = _pick("Presets", presets, list(cat.presets))
+        if addons:
+            _listing("Add-ons:", [f"{g} ({cat.groups[g]})" for g in addons])
+            chosen = list(_pick("Add", chosen, addons))
+    elif sel_path.exists():
+        print(f"not a terminal: kept {_shown(ctx, sel_path)}")
+    else:
+        print(f"not a terminal: picked preset `{presets[0]}`, the first in env/presets.toml (rerun `ireru init` in a terminal to choose)")
+    others = tuple(r for r in sel.add if not (isinstance(r, GroupRef) and r.group in addons))
+    new = replace(sel, presets=tuple(PresetId(p) for p in presets), add=(*others, *(GroupRef(GroupId(g)) for g in chosen)))
+    seen = Seen(ctx.seen.offered | {i.id for i in cat.items.values() if i.sources_for(ctx.host)})
+    if not interactive and sel_path.exists():
+        new = sel
+    changed = not sel_path.exists() or (set(new.presets), set(new.add)) != (set(sel.presets), set(sel.add))
+    _save(ctx, new if changed else None, seen)
+    if changed:
+        where = "this machine only" if sel_path.is_relative_to(ctx.state_dir) else "tracked: review, then commit"
+        print(f"wrote {_shown(ctx, sel_path)}   ({where}; offered items are recorded in seen.toml)")
+    elif interactive:
+        print(f"unchanged: {_shown(ctx, sel_path)}")
+    return Exit.OK
