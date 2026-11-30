@@ -576,6 +576,35 @@ item with `symlink-each`. macOS has no v1 and starts from the same catalog (the 
    dependency for nothing, since there are no runtime dependencies).
 10. **A fork of mise** with host locks added. Rejected by the user; also it would need to track mise releases forever.
 
+## History before this design
+
+Folded in from the untracked decision log (`.audit/package-registry.tsv`, deleted 2026-11-30 under the no-decision-logs
+rule). User decisions in this section are the agent's paraphrases as logged, not quotes; where a quote exists elsewhere in
+this file, the quote governs.
+
+- **Inventory (2026-11-20).** winget 134 installed (about 45 intended), mise about 50 versions, scoop 7 stale, cargo 15,
+  PSGallery 17, plus pyenv-win and nvm. Duplicates: node x3, python x4, go x2, zig x2. 84 winget upgrades were pending;
+  PSFzf is pinned at 2.5.22 on purpose.
+- **v1, the PowerShell engine "winstate" (`ws`), 2026-11-20.** A catalog plus provider processes over a pipe protocol,
+  built by two worktree agents, merged on branch `winstate` (the branch now named `ireru`), checkpointed in `f7efffa`
+  under `windows/winstate/`. Two review and fix rounds took Pester to 168/0. It was never run against the real machine.
+  Left open in v1 and dropped with it: provider test requests that differ from the engine's (case, extra keys), and stage0
+  running against an older clone. The v1 lesson carried forward: its catalog marked winget copies of mise-moved tools
+  `absent`, so a first apply would have uninstalled node, go and gh before mise declared them. M4 (the guarded dedupe
+  script) is the answer here.
+- **User decisions, 2026-11-21.** Own engine stays, and mise bootstrap may take over part of it. Yes to the mise upgrade,
+  the PowerShell modules, removing pyenv-win (deferred to the first apply, because pyenv-win is the live Python), deleting
+  `install.ps1` after the first successful apply, and debloat as opt-in. Rename the tool and make it cross-platform
+  (Windows, Linux apt, Termux). Catalog review later.
+- **Round 1 (2026-11-21).** Base A (mise-native) over B (a Go compiler). The user then asked for host-package locks and
+  typed Python, and rejected upstreaming to mise in favour of a front-end before mise. That led to round 2, this design.
+- **Environment blockers.** The auto-mode safety classifier denied running a downloaded mise binary (v2026.11.10, sha256
+  matched), the mise upgrade, and installing the PSToml and WinGet.Client modules. These were handed to the user, not
+  worked around. The local mise is still 2026.4.0.
+- **Implementation rounds (2026-11-23 to 11-24).** Rounds R1 to R8 and the cleanup round are reconciled in the next
+  sections. Each round had a fresh Opus correctness review and a fresh Sonnet quality review, except the final cleanup
+  round (docs, tidy-ups and two tested small fixes), which was not separately reviewed.
+
 ## Approval and resolved questions (2026-11-23)
 
 The user approved this design: "Approved. We just need a way to eject out of mise (or have some tools that are platform
@@ -765,7 +794,8 @@ below is pending user acceptance.**
   stays in force:
   - `identity.derive` is the first 6 hex characters of HMAC-SHA256 over the machine ID, keyed with the constant
     `b"ireru/machine-identity/v1"`. That key must never change. (It was `b"tool/machine-identity/v1"` until the rename
-    to `ireru` on 2026-11-30, before any real machine ran `init`; the fixture codes were regenerated then.) machine-id(5), read from the Ubuntu WSL distro, calls the
+    to `ireru` on 2026-11-30, before any real machine ran `init`; the fixture codes were regenerated then.)
+    machine-id(5), read from the Ubuntu WSL distro, calls the
     ID "confidential" and says it "must not be exposed in untrusted environments". It says to hash it "with a
     cryptographic, keyed hash function, using a fixed, application-specific key".
   - `loader.os_machine_id(termux=)` reads the Windows `HKLM\SOFTWARE\Microsoft\Cryptography` `MachineGuid` with
@@ -971,6 +1001,7 @@ Risks:
 
 ## Next implementation step
 
-Run `mypy --strict` over the sketch (nothing has type-checked it yet) and fix what it finds; then run spikes S1 to S3 in a
-throwaway profile, because the universe lock is the load-bearing mise interaction; then fill `mise.py` and `apply.apply`
-against the golden files.
+The pure core at `tools/ireru/` is built and type-checked (mypy strict), and identity is frozen. Next: write a plan doc
+for the install step for the user to approve. That step means spikes S1 to S3 in a throwaway profile (the universe lock is
+the load-bearing mise interaction), then filling `mise.py` and `apply.apply` against the golden files. Spikes need the
+user's approval. Where things stand day to day lives in `tools/ireru/HANDOFF.md`.
