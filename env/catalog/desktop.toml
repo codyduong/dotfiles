@@ -15,8 +15,8 @@ note = "unsure: stays on winget until decided"
 windows = "winget:voidtools.Everything"
 
 [everything-powertoys]
-note = "replaces the GitHub zip copy in install.ps1; unsure: stays on winget until decided"
-windows = "winget:lin-ycv.EverythingPowerToys"
+note = "script, not winget: winget cannot match the per-user EverythingPT entry to this id, so it reinstalled on every apply"
+windows = "script:everything-powertoys"
 
 [explorerpatcher]
 note = "Windows 11 build 22621+ only; install.ps1 gated it on the build number"
