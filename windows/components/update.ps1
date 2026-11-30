@@ -143,8 +143,7 @@ function Update-Profile {
       }
     }
     else {
-      . $PSScriptRoot/../setup/remote.ps1 $true
-      Invoke-Command { & "pwsh.exe" -NoLogo } -NoNewScope
+      Write-Warning "No dotfiles checkout at $Dotfiles; set one up with bootstrap/stage0.ps1 (see the README)"
     }
   }
   finally {
