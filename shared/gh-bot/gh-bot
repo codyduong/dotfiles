@@ -58,6 +58,6 @@ token=$(gh token generate -i "$APP_ID" -l "$INSTALLATION_ID" -k "$key" -t)
 status=0
 GH_TOKEN="$token" gh "$@" || status=$?
 if [ "$status" -ne 0 ]; then
-  echo "gh bot: if this repo isn't covered by the app, add it at $INSTALL_URL" >&2
+  echo "gh bot: if this is Cody's repo and the app doesn't cover it, add it at $INSTALL_URL. If it's someone else's repo, the app can't be installed there: use plain gh issue or gh pr with -R owner/repo." >&2
 fi
 exit "$status"
