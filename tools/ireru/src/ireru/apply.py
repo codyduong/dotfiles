@@ -343,13 +343,14 @@ def _host_packages(
             break
         pins = {k for k, r in plan.requests.items() if isinstance(r, (Pinned, Downgrade))}
         newly: set[LockKey] = set()
+        known = len(problems)
         for f in applied.failed:
             key = key_of(desired, ctx.host, f.found)
             if f.version_gone and key in pins and key not in failed:
                 newly.add(key)
             else:
                 problems.append(f"host packages: {key or f'{f.found.kind}:{f.found.id}'} did not install: {f.found.kind} exit code {f.code}")
-        if len(newly) < len(applied.failed):
+        if len(problems) > known:
             break
         if not newly:
             problems.append(f"host packages: `mise bootstrap packages apply` exited {applied.code}")

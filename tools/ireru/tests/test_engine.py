@@ -49,6 +49,7 @@ class FakeMise:
         self.broken: dict[str, str] = {}  # package -> the installer's exit code: every install of it fails
         self.scripts: dict[str, list[int]] = {}  # "meslo-font/test" -> exit codes in call order; the last repeats
         self.calls: list[str] = []
+        self.error_lines = 1  # how many times mise's stderr names the package that failed
 
     def __call__(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture: bool) -> Ran:
         args = list(argv[1:])
@@ -83,10 +84,10 @@ class FakeMise:
                     if dry or (have is not None and want in ("latest", have)):
                         continue
                     if pkg in self.broken:
-                        return Ran(1, "", f"mise ERROR winget install {pkg} failed with exit code: {self.broken[pkg]}\n")
+                        return Ran(1, "", f"mise ERROR winget install {pkg} failed with exit code: {self.broken[pkg]}\n" * self.error_lines)
                     version = self.offered[pkg][-1] if want == "latest" else want
                     if version not in self.offered.get(pkg, []):
-                        return Ran(1, "", f"mise ERROR winget install {pkg} failed with exit code: 0x8a150017\n")
+                        return Ran(1, "", f"mise ERROR winget install {pkg} failed with exit code: 0x8a150017\n" * self.error_lines)
                     self.winget[pkg] = version
                 return Ran(0, "", "")
             case ["bootstrap", "packages", "upgrade", "--yes", *rest]:
@@ -360,6 +361,15 @@ def test_under_unoffered_latest_a_gone_pin_installs_latest_and_exits_degraded(
     assert err == ""
     assert "host packages: winget:GnuPG.GnuPG degraded: its accepted version is gone from the source; latest instead\n" in out
     assert machine.mise.winget["GnuPG.GnuPG"] == "2.5.26"
+
+
+def test_a_gone_pin_that_mise_names_twice_is_asked_for_again_once(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
+    machine.mise.error_lines = 2
+    code, out, err = run_apply(machine, capsys)
+    assert (code, err) == (Exit.OK, WITHHELD)
+    assert out == PLAN.format(suffix=":") + APPLIED
+    assert "GnuPG.GnuPG" not in machine.mise.winget
+    assert machine.mise.winget["Microsoft.PowerShell"] == "7.6.1"
 
 
 def test_a_pin_that_fails_for_another_reason_is_an_error_not_a_gone_version(

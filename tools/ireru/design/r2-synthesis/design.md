@@ -955,7 +955,7 @@ departs from the sections above, this section wins.
 - **A pin that will not install.** Graft 1's probe-before-pin (`winget show`) is not built. `apply` applies the batch; when
   mise names a failed pin with winget's "No version found" code (`winget install <Id> failed with exit code:
   0x8a150017`, S8), that key goes to the `unoffered` policy through `probe_before_pin` and the batch reruns. Each round
-  adds a key or stops. Any other failure is an error for that key, and `apply` exits 1: one mise names with another
+  adds a key or stops (a key mise names twice counts once). Any other failure is an error for that key, and `apply` exits 1: one mise names with another
   code (an installer error such as `0x80070643`, the app running), or one it does not name (an apt batch). Under `skip`
   a withheld key is a warning and the exit stays 0 (R3); under `latest` the shortfall exits 3. The final fragment is
   rendered without the failed set, so it equals what `status` compiles, and `status` shows such a package `missing`
