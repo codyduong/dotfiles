@@ -9,5 +9,28 @@
   },
   "enabledPlugins": {
     "pstack@pstack-claude": true
+  },
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh blocked" }]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input",
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh blocked" }]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh failed" }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh stop" }]
+      }
+    ]
   }
 }
