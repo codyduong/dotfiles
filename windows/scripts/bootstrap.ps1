@@ -14,8 +14,12 @@ param (
 try {
 # ireru installs the catalog and deploys the dotfile trees (shared/home, windows/.files/%VAR%); it asks before applying.
 if (-not $skip.IsPresent) {
-  uv run --script (Join-Path $PSScriptRoot '..\..\tools\ireru\run.py') apply
-  if ($LASTEXITCODE) { Write-Warning "ireru apply exited $LASTEXITCODE" }
+  if (Get-Command uv -ErrorAction SilentlyContinue) {
+    uv run --script (Join-Path $PSScriptRoot '..\..\tools\ireru\run.py') apply
+    if ($LASTEXITCODE) { Write-Warning "ireru apply exited $LASTEXITCODE; continuing with the profile copy" }
+  } else {
+    Write-Warning 'uv not found, skipping ireru apply: run bootstrap/stage0.ps1, then ireru apply. Continuing with the profile copy.'
+  }
 }
 
 function script:createDir {
