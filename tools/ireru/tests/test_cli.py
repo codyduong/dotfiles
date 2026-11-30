@@ -29,7 +29,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("IRERU_HOME", str(FIXTURES))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setattr("ireru.apply.os_machine_id", lambda *, termux: "fake-machine-id-laptop")
+    monkeypatch.setattr("ireru.select.os_machine_id", lambda *, termux: "fake-machine-id-laptop")
     return home
 
 
@@ -134,9 +134,9 @@ def test_without_an_os_machine_id_init_stores_a_random_code_once(
 ) -> None:
     if termux:
         monkeypatch.setenv("TERMUX_VERSION", "0.118.3")
-        monkeypatch.setattr("ireru.apply.os_machine_id", os_machine_id)  # the real read: Termux has no OS machine ID
+        monkeypatch.setattr("ireru.select.os_machine_id", os_machine_id)  # the real read: Termux has no OS machine ID
     else:
-        monkeypatch.setattr("ireru.apply.os_machine_id", lambda *, termux: None)
+        monkeypatch.setattr("ireru.select.os_machine_id", lambda *, termux: None)
     machine = home / ".config" / "ireru" / "machine.toml"
     assert main(["init"]) == 0
     stored = machine.read_text(encoding="utf-8")

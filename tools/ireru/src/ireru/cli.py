@@ -1,4 +1,4 @@
-"""The verb table: argument parsing and one dispatch per verb into apply.py."""
+"""The verb table: argument parsing and one dispatch per verb into apply.py or select.py."""
 
 from __future__ import annotations
 
@@ -6,11 +6,12 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 
-from .apply import Context, Exit, apply, compile_text, init, load_context, lock, offer, open_mise, skip, status, upgrade, use
+from .apply import Context, Exit, apply, compile_text, load_context, lock, open_mise, status, upgrade
 from .host import Family, universe_hosts
 from .mise import MiseError
 from .model import LockMode
 from .native import MANAGERS
+from .select import init, offer, skip, use
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,7 +52,7 @@ def main(argv: Sequence[str]) -> int:
         print(f"warning: {warning}", file=sys.stderr)
     verbs: dict[str, Callable[[], Exit]] = {
         "init": lambda: init(ctx),
-        "apply": lambda: apply(ctx, open_mise(ctx), MANAGERS, dry_run=ns.dry_run),
+        "apply": lambda: apply(ctx, open_mise(ctx), MANAGERS, dry_run=ns.dry_run, offer=offer),
         "status": lambda: status(ctx, open_mise(ctx), MANAGERS),
         "use": lambda: use(ctx, ns.refs),
         "skip": lambda: skip(ctx, ns.refs),

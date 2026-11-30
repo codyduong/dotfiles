@@ -26,6 +26,7 @@ from ireru.locks import Pinned
 from ireru.model import LockMode
 from ireru.mise import Mise, Ran, run_process
 from ireru.native import NativeManager, Outcome
+from ireru.select import offer
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -201,7 +202,7 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Machine:
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setattr("ireru.apply.platform.system", lambda: "Windows")
-    monkeypatch.setattr("ireru.apply.refresh_env", lambda: m.mise.calls.append("refresh PATH"))
+    monkeypatch.setattr("ireru.session.refresh_env", lambda: m.mise.calls.append("refresh PATH"))
     catalog = [tomllib.loads(f.read_text(encoding="utf-8")) for f in (repo / "env" / "catalog").glob("*.toml")]
     offered = sorted({item for doc in catalog for item in doc if item != "description"})
     (state / "seen.toml").write_text(f"offered = {json.dumps(offered)}\n", encoding="utf-8")
@@ -218,7 +219,7 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Machine:
 
 
 def run_apply(m: Machine, capsys: pytest.CaptureFixture[str], *, dry_run: bool = False) -> tuple[Exit, str, str]:
-    code = apply(m.context(), m.runner(), m.managers(), dry_run=dry_run)
+    code = apply(m.context(), m.runner(), m.managers(), dry_run=dry_run, offer=offer)
     out, err = capsys.readouterr()
     return code, out, err
 
@@ -409,7 +410,7 @@ def test_dry_run_writes_nothing_and_says_what_would_happen(machine: Machine, cap
 
 def at_a_terminal(monkeypatch: pytest.MonkeyPatch, *lines: str) -> None:
     """A person at a terminal: `input()` reads these lines from stdin."""
-    monkeypatch.setattr("ireru.apply._interactive", lambda: True)
+    monkeypatch.setattr("ireru.session.interactive", lambda: True)
     monkeypatch.setattr("sys.stdin", io.StringIO("".join(f"{line}\n" for line in lines)))
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from ireru import apply as verbs
+from ireru import select as verbs
 from ireru.apply import Context, Exit, load_context
 from ireru.host import Family, Host
 from ireru.parse import ref_text
@@ -31,7 +31,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("IRERU_HOME", str(FIXTURES))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setattr("ireru.apply.os_machine_id", lambda *, termux: "fake-machine-id-laptop")
+    monkeypatch.setattr("ireru.select.os_machine_id", lambda *, termux: "fake-machine-id-laptop")
     monkeypatch.setattr("sys.stdin", io.StringIO())  # not a terminal unless a test types
     return home
 
@@ -52,7 +52,7 @@ def context(*, read_code: bool = True) -> Context:
 
 def typing(monkeypatch: pytest.MonkeyPatch, *lines: str) -> None:
     """A person at a terminal: `input()` reads these lines from stdin."""
-    monkeypatch.setattr("ireru.apply._interactive", lambda: True)
+    monkeypatch.setattr("ireru.session.interactive", lambda: True)
     monkeypatch.setattr("sys.stdin", io.StringIO("".join(f"{line}\n" for line in lines)))
 
 
@@ -140,8 +140,8 @@ def test_use_on_a_terminal_applies_when_asked(
         applied.append(ctx)
         return Exit.OK
 
-    monkeypatch.setattr("ireru.apply.open_mise", lambda ctx: None)
-    monkeypatch.setattr("ireru.apply.apply", fake_apply)
+    monkeypatch.setattr("ireru.select.open_mise", lambda ctx: None)
+    monkeypatch.setattr("ireru.select.apply", fake_apply)
     typing(monkeypatch, "y")
     assert verbs.use(context(), ["krita"]) is Exit.OK
     assert capsys.readouterr().out == "use krita: wrote ~/.config/ireru/selection.toml\nApply now? [y/N] "
