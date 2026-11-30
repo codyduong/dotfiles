@@ -27,6 +27,7 @@ class Outcome:
 
 class NativeManager(Protocol):
     kind: ClassVar[Kind]
+    noun: ClassVar[str]  # what it manages, plural: "PowerShell modules"
 
     def available(self) -> bool: ...
     def installed(self) -> Mapping[str, str]: ...  # bare package name -> version; locks.installed_on keys them
@@ -71,6 +72,7 @@ class PkgManager:
     """Termux `pkg`. No root, no sudo, no pins: Termux's repo keeps only the newest build."""
 
     kind: ClassVar[Kind] = Kind.PKG
+    noun: ClassVar[str] = "Termux packages"
     run: Run = field(default=run_process)
 
     def available(self) -> bool:
@@ -140,6 +142,7 @@ class PsGallery:
     next to a newer version instead of replacing it."""
 
     kind: ClassVar[Kind] = Kind.PSGALLERY
+    noun: ClassVar[str] = "PowerShell modules"
     run: Run = field(default=run_process)
 
     def available(self) -> bool:

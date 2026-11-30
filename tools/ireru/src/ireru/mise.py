@@ -21,6 +21,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Literal
 
+from . import session
 from .kinds import Kind, PluginKind
 from .model import Found, PkgId
 
@@ -67,7 +68,7 @@ def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], output: 
         reader = threading.Thread(target=lambda: out.append(stdout.read() if stdout is not None else ""))
         reader.start()  # a full stdout pipe would block the child while this thread reads stderr
         for line in stderr:
-            sys.stderr.write(line)
+            session.echo(line)
             lines.append(line)
         reader.join()
     return Ran(p.returncode, "".join(out), "".join(lines))

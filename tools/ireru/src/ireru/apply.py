@@ -215,19 +215,26 @@ def _probe(ctx: Context, mise: Mise, managers: Managers, desired: Desired) -> di
     if probe.packages:
         with tempfile.TemporaryDirectory(prefix="ireru-probe-") as tmp:
             write_atomic(Path(tmp) / FRAGMENT, render_machine(probe, min_mise=None, selection_label="probe"))
-            rows += [(s.found, s.version) for s in mise.staged(Path(tmp)).packages_status() if s.installed]
+            with session.progress(f"checking {_host_label(probe.packages)}"):
+                rows += [(s.found, s.version) for s in mise.staged(Path(tmp)).packages_status() if s.installed]
     return installed_on(desired, ctx.host, rows)
+
+
+def _host_label(packages: Collection[str]) -> str:
+    """`55 host packages (winget)`, from `kind:id` keys."""
+    return f"{len(packages)} host packages ({', '.join(sorted({key.partition(':')[0] for key in packages}))})"
 
 
 def _native_rows(desired: Desired, managers: Managers) -> list[tuple[Found, str]]:
     """A manager that is not available yet (pwsh before the host phase installs it) reports nothing installed."""
-    kinds = sorted({p.kind for _, p in host_packages(desired) if isinstance(p.kind, Kind) and p.info.route is Route.NATIVE})
-    return [
-        (Found(kind, PkgId(name)), version)
-        for kind in kinds
-        if managers[kind].available()
-        for name, version in managers[kind].installed().items()
-    ]
+    native = [p.kind for _, p in host_packages(desired) if isinstance(p.kind, Kind) and p.info.route is Route.NATIVE]
+    rows: list[tuple[Found, str]] = []
+    for kind in sorted(set(native)):
+        manager = managers[kind]
+        if manager.available():
+            with session.progress(f"checking {native.count(kind)} {manager.noun}"):
+                rows += [(Found(kind, PkgId(name)), version) for name, version in manager.installed().items()]
+    return rows
 
 
 @contextlib.contextmanager
@@ -337,12 +344,8 @@ def _host_packages(
         write_atomic(mise.config_dir / FRAGMENT, plan.text)
         if not plan.compiled.packages:
             break
-        kinds = ", ".join(sorted({key.partition(":")[0] for key in plan.compiled.packages}))
-        print(
-            "host packages: mise bootstrap packages apply" + (" --dry-run" if dry_run else "")
-            + f": checking {len(plan.compiled.packages)} with {kinds} (this takes a while)"
-        )
-        applied = mise.packages_apply(dry_run=dry_run)
+        with session.progress(f"applying {_host_label(plan.compiled.packages)}" + (" as a dry run" if dry_run else "")):
+            applied = mise.packages_apply(dry_run=dry_run)
         if applied.code == 0:
             break
         pins = {k for k, r in plan.requests.items() if isinstance(r, (Pinned, Downgrade))}
@@ -496,7 +499,8 @@ def status(ctx: Context, mise: Mise, managers: Managers) -> Exit:
         if want is not None and _read(mise.config_dir / path) != want:
             rows.append(("stale", f"{mise.config_dir / path} (`ireru apply` rewrites it)"))
     tools = set(plan.compiled.tools)
-    rows += [("missing", f"tool {r.key}@{r.version}") for r in mise.ls_global(missing=True) if r.key in tools]
+    with session.progress(f"checking {len(tools)} mise tools"):
+        rows += [("missing", f"tool {r.key}@{r.version}") for r in mise.ls_global(missing=True) if r.key in tools]
     for key, req in sorted(plan.requests.items()):
         here = installed.get(key)
         if here is None:
@@ -526,7 +530,9 @@ def _hand_flags(mise: Mise, desired: Desired, tools: Collection[str]) -> list[tu
     over the fragment (S4); one it does not is a hand install. Host packages installed by hand are not listed yet."""
     flags: list[tuple[str, str]] = []
     hand: list[Found] = []
-    for row in mise.ls_global():
+    with session.progress("checking for mise tools requested by hand"):
+        listed = mise.ls_global()
+    for row in listed:
         if row.source is None or row.source.name == FRAGMENT.name:
             continue
         if row.key in tools:
@@ -537,9 +543,9 @@ def _hand_flags(mise: Mise, desired: Desired, tools: Collection[str]) -> list[tu
     return flags
 
 
-def _universe(ctx: Context) -> Path:
-    """~/.cache/ireru/universe: outside every checkout, so no other mise config sits above it. It starts from the
-    tracked lock, because `mise lock` keeps the versions it finds there."""
+def _universe(ctx: Context) -> tuple[Path, int]:
+    """~/.cache/ireru/universe, and how many tools it names: outside every checkout, so no other mise config sits
+    above it. It starts from the tracked lock, because `mise lock` keeps the versions it finds there."""
     universe = ctx.home / ".cache" / "ireru" / "universe"
     u = compile_universe(ctx.catalog, universe_hosts(), ctx.cfg.lock_platforms)
     write_atomic(universe / "mise.toml", render_universe(u, min_mise=ctx.cfg.mise))
@@ -548,7 +554,7 @@ def _universe(ctx: Context) -> Path:
         write_atomic(universe / LOCK, tracked.read_bytes())
     else:
         (universe / LOCK).unlink(missing_ok=True)
-    return universe
+    return universe, len(u.tools)
 
 
 def _print_changes(changes: Sequence[LockChange]) -> None:
@@ -563,10 +569,11 @@ def lock(
     (no keys: every host package of this machine); nothing else moves a host entry."""
     if accept is not None:
         return _accept(ctx, mise, managers, accept)
-    universe = _universe(ctx)
+    universe, count = _universe(ctx)
     if check:
         return Exit.OK if mise.lock_check(universe) == 0 else Exit.ERROR
-    changes = mise.lock(universe, ctx.cfg.lock_platforms)
+    with session.progress(f"locking {count} mise tools for {len(ctx.cfg.lock_platforms)} platforms"):
+        changes = mise.lock(universe, ctx.cfg.lock_platforms)
     write_atomic(ctx.env_dir / "mise.lock", (universe / LOCK).read_bytes())
     print(f"env/mise.lock: {len(changes)} version changes")
     _print_changes(changes)
@@ -606,8 +613,9 @@ def upgrade(ctx: Context, mise: Mise, managers: Managers, targets: Sequence[str]
     items = [ctx.catalog.items[ItemId(t)] for t in targets]
     tools = sorted({src.id for item in items for h in universe_hosts() for src in item.sources_for(h) if isinstance(src, Tool)})
     if everything or tools:
-        universe = _universe(ctx)
-        changes = mise.lock(universe, ctx.cfg.lock_platforms, bump="all" if everything else tuple(tools))
+        universe, count = _universe(ctx)
+        with session.progress(f"bumping {count if everything else len(tools)} mise tools"):
+            changes = mise.lock(universe, ctx.cfg.lock_platforms, bump="all" if everything else tuple(tools))
         write_atomic(ctx.env_dir / "mise.lock", (universe / LOCK).read_bytes())
         print(f"env/mise.lock: {len(changes)} version changes (`ireru apply` installs them)")
         _print_changes(changes)
@@ -655,7 +663,9 @@ def upgrade(ctx: Context, mise: Mise, managers: Managers, targets: Sequence[str]
 def _upgrade_preview(ctx: Context, mise: Mise, desired: Desired) -> Exit:
     """Tools: `mise lock --bump --dry-run`. Host packages: mise's own `upgrade --dry-run`, against a staged fragment
     that names every package at `latest`. Native managers have no preview."""
-    changes = mise.lock(_universe(ctx), ctx.cfg.lock_platforms, bump="all", dry_run=True)
+    universe, count = _universe(ctx)
+    with session.progress(f"checking {count} mise tools for newer versions"):
+        changes = mise.lock(universe, ctx.cfg.lock_platforms, bump="all", dry_run=True)
     print(f"tools: {len(changes)} candidates")
     _print_changes(changes)
     latest: dict[LockKey, Request] = {lock_key(pkg, ctx.host): Latest("no-entry") for _, pkg in host_packages(desired)}

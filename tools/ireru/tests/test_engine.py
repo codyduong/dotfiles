@@ -152,6 +152,7 @@ ireru reads gets a pipe: the rest run on the terminal, where mise draws its prog
 
 class FakeGallery:
     kind: ClassVar[Kind] = Kind.PSGALLERY
+    noun: ClassVar[str] = "PowerShell modules"
 
     def __init__(self) -> None:
         self.have: dict[str, str] = {}
@@ -256,10 +257,19 @@ WITHHELD = (
 )
 
 
+def step(what: str) -> str:
+    """A silent step off a terminal: its start line and its done line, on stderr."""
+    return f"{what}...\n{what}... done in 0s\n"
+
+
+NATIVE = step("checking 1 PowerShell modules")
+PROBE = NATIVE + step("checking 5 host packages (winget)")
+ROUNDS = step("applying 5 host packages (winget)") + step("applying 4 host packages (winget)")
+APPLIED_ERR = PROBE + ROUNDS + WITHHELD + NATIVE + PROBE
+
+
 APPLIED = (
-    "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
     "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-    "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
     "native: psgallery:posh-git 1.1.0: installed\n"
     "tools: mise install --locked\n"
     "script mise-shims-path: satisfied\n"
@@ -275,7 +285,7 @@ def test_apply_adopts_what_is_installed_retries_a_gone_pin_and_records_first_sig
 ) -> None:
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + APPLIED
-    assert err == WITHHELD
+    assert err == APPLIED_ERR
     assert code is Exit.OK
     assert machine.mise.winget == {
         "7zip.7zip": "25.01",
@@ -315,15 +325,13 @@ def test_a_package_winget_lists_with_no_version_is_adopted_and_never_recorded(
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + (
         "host packages: winget:7zip.7zip is installed, but its manager reports no version: adopted; env/host.lock records none\n"
-        "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
         "native: psgallery:posh-git 1.1.0: installed\n"
         "tools: mise install --locked\n"
         "script mise-shims-path: satisfied\n"
         "script meslo-font: done\n"
     )
-    assert (code, err) == (Exit.OK, WITHHELD)
+    assert (code, err) == (Exit.OK, APPLIED_ERR)
     assert machine.mise.winget["7zip.7zip"] == listed
     assert machine.git("status", "--porcelain") == ""
     assert status(machine.context(), machine.runner(), machine.managers()) is Exit.ACTIONABLE
@@ -344,11 +352,9 @@ def test_after_apply_status_agrees_and_a_rerun_changes_nothing(machine: Machine,
     before = dict(machine.mise.winget)
     machine.mise.calls.clear()
     code, out, err = run_apply(machine, capsys)
-    assert (code, err) == (Exit.OK, WITHHELD)
+    assert (code, err) == (Exit.OK, APPLIED_ERR)
     assert out == PLAN.replace("2 pinned", "1 pinned").format(suffix=":") + (
-        "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
         "tools: mise install --locked\n"
         "script mise-shims-path: satisfied\n"
         "script meslo-font: satisfied\n"
@@ -366,7 +372,7 @@ def test_under_unoffered_latest_a_gone_pin_installs_latest_and_exits_degraded(
     cfg.write_text(cfg.read_text(encoding="utf-8").replace('unoffered = "skip"', 'unoffered = "latest"'), encoding="utf-8")
     code, out, err = run_apply(machine, capsys)
     assert code is Exit.DEGRADED
-    assert err == ""
+    assert err == PROBE + ROUNDS.replace("applying 4", "applying 5") + NATIVE + PROBE
     assert "host packages: winget:GnuPG.GnuPG degraded: its accepted version is gone from the source; latest instead\n" in out
     assert machine.mise.winget["GnuPG.GnuPG"] == "2.5.26"
 
@@ -374,7 +380,7 @@ def test_under_unoffered_latest_a_gone_pin_installs_latest_and_exits_degraded(
 def test_a_gone_pin_that_mise_names_twice_is_asked_for_again_once(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     machine.mise.error_lines = 2
     code, out, err = run_apply(machine, capsys)
-    assert (code, err) == (Exit.OK, WITHHELD)
+    assert (code, err) == (Exit.OK, APPLIED_ERR)
     assert out == PLAN.format(suffix=":") + APPLIED
     assert "GnuPG.GnuPG" not in machine.mise.winget
     assert machine.mise.winget["Microsoft.PowerShell"] == "7.6.1"
@@ -386,12 +392,10 @@ def test_a_pin_that_fails_for_another_reason_is_an_error_not_a_gone_version(
     machine.mise.broken = {"Microsoft.PowerShell": "0x80070643"}  # the installer failed: offered, but not installed
     code, out, err = run_apply(machine, capsys)
     assert code is Exit.ERROR
-    assert err == WITHHELD + "error: host packages: winget:Microsoft.PowerShell did not install: winget exit code 0x80070643\n"
+    assert err == APPLIED_ERR + "error: host packages: winget:Microsoft.PowerShell did not install: winget exit code 0x80070643\n"
     assert out.startswith(
         PLAN.format(suffix=":")
-        + "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
-        "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
+        + "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
         "native: psgallery:posh-git 1.1.0: installed\n"
     )
     assert "Microsoft.PowerShell" not in machine.mise.winget
@@ -421,13 +425,12 @@ def test_apply_reports_a_dotfile_it_could_not_place(machine: Machine, capsys: py
 def test_dry_run_writes_nothing_and_says_what_would_happen(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     code, out, err = run_apply(machine, capsys, dry_run=True)
     assert out == PLAN.format(suffix=", dry run:") + (
-        "host packages: mise bootstrap packages apply --dry-run: checking 5 with winget (this takes a while)\n"
         "native: would install psgallery:posh-git (1.1.0)\n"
         "tools: mise install --locked --dry-run\n"
         "script mise-shims-path: satisfied\n"
         "script meslo-font: would run\n"
     )
-    assert (code, err) == (Exit.OK, "")
+    assert (code, err) == (Exit.OK, PROBE + step("applying 5 host packages (winget) as a dry run") + NATIVE)
     assert machine.mise.winget == {"Git.Git": "2.55.0", "Docker.DockerDesktop": "4.40.0"}
     assert machine.gallery.have == {}
     assert not (machine.home / ".config" / "mise").exists()
@@ -446,7 +449,7 @@ def test_on_a_terminal_apply_asks_first_and_a_no_changes_nothing(
     at_a_terminal(monkeypatch, "n")
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + "Apply? [y/N] nothing applied\n"
-    assert (code, err) == (Exit.OK, "")
+    assert (code, err) == (Exit.OK, PROBE)
     assert machine.mise.calls == []
     assert machine.mise.winget == {"Git.Git": "2.55.0", "Docker.DockerDesktop": "4.40.0"}
     assert not (machine.home / ".config" / "mise").exists()
@@ -459,7 +462,7 @@ def test_ending_input_at_the_apply_prompt_is_a_no(
     at_a_terminal(monkeypatch)
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + "Apply? [y/N] \nnothing applied\n"
-    assert (code, err) == (Exit.OK, "")
+    assert (code, err) == (Exit.OK, PROBE)
     assert machine.mise.calls == []
 
 
@@ -471,7 +474,7 @@ def test_on_a_terminal_apply_ends_with_offer(
     at_a_terminal(monkeypatch, "y", "n")
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + "Apply? [y/N] " + APPLIED + "lazygit (cli)\n  (a)dd / (n)ot now / (s)kip forever [n]: "
-    assert (code, err) == (Exit.OK, WITHHELD)
+    assert (code, err) == (Exit.OK, APPLIED_ERR)
     assert '"lazygit"' in seen.read_text(encoding="utf-8")
 
 
@@ -486,7 +489,7 @@ def test_off_a_terminal_apply_neither_asks_nor_offers(machine: Machine, capsys: 
 def test_a_mise_off_the_pin_self_updates_before_any_other_change(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     machine.mise.version = "2026.11.10"
     _, out, _ = run_apply(machine, capsys)
-    assert out.startswith(PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nhost packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n")
+    assert out.startswith(PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nhost packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n")
     assert machine.mise.calls[0] == "self-update 2026.11.12 --yes"
 
 
@@ -510,7 +513,7 @@ def test_a_mise_off_the_pin_is_left_alone_without_a_tracked_lock(machine: Machin
 def test_apply_refuses_tools_without_a_tracked_lock(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     (machine.repo / "env" / "mise.lock").unlink()
     code, out, err = run_apply(machine, capsys)
-    assert (code, err) == (Exit.ERROR, "error: env/mise.lock is missing: run `ireru lock` first\n")
+    assert (code, err) == (Exit.ERROR, PROBE + "error: env/mise.lock is missing: run `ireru lock` first\n")
     assert machine.mise.calls == []
 
 
@@ -519,7 +522,9 @@ def test_status_on_a_fresh_machine_lists_what_apply_would_do(machine: Machine, c
     machine.mise.winget["7zip.7zip"] = "24.09"
     assert status(machine.context(), machine.runner(), machine.managers()) is Exit.ACTIONABLE
     config = machine.home / ".config" / "mise"
-    assert capsys.readouterr().out == (
+    out, err = capsys.readouterr()
+    assert err == PROBE + step("checking 1 mise tools") + step("checking for mise tools requested by hand")
+    assert out == (
         "Status of 1ff435 (windows), host-lock mode new-installs:\n"
         f"  stale      {config / FRAGMENT} (`ireru apply` rewrites it)\n"
         f"  stale      {config / 'mise.lock'} (`ireru apply` rewrites it)\n"
@@ -534,7 +539,8 @@ def test_status_on_a_fresh_machine_lists_what_apply_would_do(machine: Machine, c
 
 def test_lock_refreshes_the_tracked_lock_from_the_universe(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     assert lock(machine.context(), machine.runner(), machine.managers()) is Exit.OK
-    out = capsys.readouterr().out
+    out, err = capsys.readouterr()
+    assert err == step("locking 31 mise tools for 5 platforms")
     assert out.startswith("env/mise.lock: 30 version changes\n  aqua:LGUG2Z/komorebi: - -> 1.0.0\n")
     assert out.endswith("Tracked files changed (review, then commit; ireru never commits):\n   M env/mise.lock\n")
     assert "jq = 1.0.0\n" in (machine.repo / "env" / "mise.lock").read_text(encoding="utf-8")
