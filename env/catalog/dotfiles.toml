@@ -1,5 +1,5 @@
 # Hand-kept, not converted from v1 (design.md: "+1 new dotfiles item"). In `base`.
-# Windows roots mirror windows/scripts/bootstrap.ps1: each windows/.files/%VAR% tree is copied to that folder, `*.md`
+# Windows roots replace the old bootstrap.ps1 copy step. Each windows/.files/%VAR% tree is copied to that folder, `*.md`
 # excluded. windows/.files/%SystemRoot% is not a root: its Scheduled Task XMLs are registered by script items.
 description = "Dotfile trees from this repo. A list is an overlay: later roots win (platform over shared)."
 
