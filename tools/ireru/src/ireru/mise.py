@@ -49,6 +49,7 @@ def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture:
     lines: list[str] = []
     out: list[str] = []
     pipe = subprocess.PIPE if capture else None
+    sys.stdout.flush()  # our own lines first: the child writes to the same stdout
     with subprocess.Popen(argv, cwd=cwd, env=env, stdout=pipe, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as p:
         stdout, stderr = p.stdout, p.stderr
         assert stderr is not None  # stderr=PIPE
