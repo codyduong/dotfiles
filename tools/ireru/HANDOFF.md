@@ -22,9 +22,13 @@ rationale live there and in commit messages, not in a separate decision log.
 - **Edges:** `deploy.py` (copy with edit detection, symlink-each), `native.py` (PSGallery through PSResourceGet, Termux
   `pkg`), and the verbs `init`, `use`, `skip` and `offer`. In `env/`, admin scripts elevate themselves and the Scheduled
   Task XMLs are script items. Design reconciliation E1 to E6.
-- **Not built:** `registry.py`; the `Apply? [y/N]` prompt and the end-of-apply `offer`; manager version ordering; a
-  hand-install report for host packages; the PowerShell profile half of `bootstrap.ps1` (E2; M5 says the cache steps
-  become script items).
+- **Fixes (branch `ireru-fix`):** the end-to-end findings. npm tools install with npm (no lock sidecar), `yarn` is
+  classic 1.x, `poetry` is a `uv tool install` script, a winget package with no version is adopted and never recorded,
+  and `apply` asks then offers on a terminal. `ireru lock --check` and `ireru apply --dry-run` pass on the real catalog
+  (design.md "Engine build").
+- **Not built:** `registry.py`; manager version ordering; a hand-install report for host packages; the PowerShell
+  profile half of `bootstrap.ps1` (E2; M5 says the cache steps become script items).
+- **Stale check:** `migrate/check_env.py` asserts `dotfiles` is in no preset, but the edges build put it in `base`.
 
 ## Checks
 
@@ -40,7 +44,10 @@ Never use plain `uv run`, which creates a `.venv` and `uv.lock`.
 An end-to-end check without touching the machine: point `MISE_CONFIG_DIR`, `MISE_DATA_DIR`, `MISE_CACHE_DIR` and
 `MISE_STATE_DIR` at a scratch dir, `HOME` and `USERPROFILE` at a scratch home that has `AppData/Local` (mise's sigstore
 TUF cache lives there; without it every attested tool fails `mise lock`), `IRERU_HOME` at a checkout and `IRERU_MISE` at
-a mise 2026.11.14, then `uv run --script tools/ireru/run.py lock` and `... apply --dry-run`.
+a mise 2026.11.14, then `uv run --script tools/ireru/run.py lock` and `... apply --dry-run`. Set `GITHUB_TOKEN` (from
+`gh auth token`) or the GitHub API rate limit stops `mise lock`. On 2026-11-30 a sigstore cache created fresh in the
+scratch home failed every attested tool ("could not load the TUF trust root"); a copy of one from an earlier run worked.
+The cause is not known.
 
 ## Next
 

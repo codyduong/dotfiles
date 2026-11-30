@@ -969,20 +969,26 @@ departs from the sections above, this section wins.
   `~/.cache/ireru`.
 - **Hand installs.** `status` flags mise tools requested outside the fragment: `override` (also selected; config.toml wins,
   S4) and `hand` (not selected). Neither makes the exit actionable. Host packages installed by hand are not listed yet.
-- **Not built.** The `Apply? [y/N]` prompt and the end-of-apply `offer`; manager version ordering (every installed version
-  that is not the target is `ahead-of-lock`).
-- **`ireru lock` on the real catalog** (isolated mise home, 2026-11-30). With `android-arm64`, `mise lock` stopped at core
-  `bun` (no Android asset, 404) and wrote nothing, so the platform is out of `[lock] platforms` until S6. Without it, all 82
-  tools locked. `lock --check` then reports 5 problems: `yarn` has no URL on any platform, so
-  `install --locked` cannot install it, and `pipx:poetry` has no dependency graph until mise sees uv >= 0.12.10.
-- **`ireru apply --dry-run` on the real catalog** (preset `personal`, same isolated mise home, the real winget). The probe
-  adopted 52 installed winget packages; mise would install 2. Open findings:
-  - `npm:` (and `pypi`) tools keep a dependency-graph sidecar beside the lock (`.mise/locks/<tool>/<version>/`).
-    `apply` copies only `mise.lock`, so `install --locked` fails for `npm:@yaakapp/cli`. Deploying the sidecar breaks
-    "exactly two paths under `~/.config/mise`", so it needs a decision: allow `.mise/locks/` as a third path (and track
-    `env/.mise/locks/`), or keep npm tools off the catalog.
-  - winget reports `<` as the installed version of `Microsoft.WindowsSDK.10.0.28000` (an ARP entry with no manifest
-    version), and first sightings would record it. Such a string can never be pinned.
+- **On a terminal.** `apply` prints its plan, asks `Apply? [y/N]` (anything but y changes nothing), and ends with `offer`
+  when an item was never offered here. Off a terminal, and for `--dry-run`, it neither asks nor offers. `use` has asked
+  already, so it runs `apply` without either. mise self-updates to the pin before the plan, so before the question.
+- **Not built.** Manager version ordering (every installed version that is not the target is `ahead-of-lock`).
+- **Dependency graphs.** In a revision 2+ lock, mise 2026.11.14 records an `npm:` tool's graph (embedded aube) and a
+  `pipx:` tool's graph (uv >= 0.12.10) in a sidecar dir beside the lock (`.mise/locks/<tool>/<version>/`), and `install
+  --locked` refuses the tool without it. ireru writes only the fragment and `mise.lock`, so: both generated files set
+  `[settings.npm] package_manager = "npm"`, with which the lock records an npm tool's version only (transitive
+  dependencies are not locked); `poetry` is a script item (`uv tool install`), because a `pipx:` tool has no graphless
+  install except through pipx. `yarn` is classic 1.x: for Berry the yarn plugin returns no download URL, and
+  `aqua:yarnpkg/berry` installs an extensionless `yarn.js` that Windows cannot run.
+- **No version.** winget lists an installed entry with no manifest version as `<`, `> 1.2` or `Unknown`
+  (`Microsoft.WindowsSDK.10.0.28000`). The probe reads it as installed with no version: adopted, never recorded in
+  `env/host.lock`, and `apply` says so once for each package the lock would record.
+- **The real catalog** (isolated mise home, preset `personal`, the real winget, 2026-11-30). With `android-arm64`,
+  `mise lock` stopped at core `bun` (no Android asset, 404) and wrote nothing, so the platform is out of `[lock]
+  platforms` until S6. Without it, `ireru lock` locked 81 tools and `lock --check` passes (83 tool versions, 262
+  platform entries). `apply --dry-run` exits 0: mise would install 2 winget packages, the SDK is adopted with no
+  version, and `install --locked --dry-run` passes. A real `install --locked` of node, uv, yarn and
+  `npm:@yaakapp/cli` from that lock into an empty mise data dir succeeded and left only the two files in the config dir.
 
 Edges build (2026-11-30, branch `ireru-edges`): native managers, dotfile deploy, the interactive verbs and script
 elevation. **Pending user acceptance.**
