@@ -37,16 +37,8 @@ PowerShell 7 and run:
 ```
 
 ### Day to day
-stage0 puts the `ireru` launcher in `~\.local\bin`. How ireru works and how to add software:
-[tools/ireru/README.md](tools/ireru/README.md).
-
-| Command | What it does |
-|---|---|
-| `ireru init` | Pick this machine's presets and add-ons. |
-| `ireru apply` | Install the selection and deploy the dotfiles. It asks first; `--dry-run` only shows the plan. |
-| `ireru status` | Compare the machine with the repo without changing anything. Exits 2 when something needs action. |
-| `ireru use <item or group:name>` | Add items or a group to this machine's selection. |
-| `ireru upgrade` | List upgrade candidates. `ireru upgrade <item>` or `ireru upgrade --all` upgrades and rewrites the locks. |
+stage0 puts the `ireru` command in `~\.local\bin`. `ireru apply` installs this machine's software and deploys the
+dotfiles; `ireru status` shows what differs. Commands and how to add software: [tools/ireru/README.md](tools/ireru/README.md).
 
 The profile's `bootstrap` command runs `ireru apply`, then refreshes the PowerShell profile.
 

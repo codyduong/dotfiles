@@ -1,5 +1,5 @@
 # Removes every AppX package matching a line of patterns.txt, for all users and as a provisioned package. Not undoable.
-# Ported from the v1 appx provider. Needs admin: Remove-AppxPackage -AllUsers and Remove-AppxProvisionedPackage refuse
+# Needs admin: Remove-AppxPackage -AllUsers and Remove-AppxProvisionedPackage refuse
 # otherwise. ireru never elevates, so an unelevated run relaunches this file elevated (one UAC prompt) and exits with its
 # exit code. The elevated window closes when it ends, so only its exit code comes back. test.ps1 runs unelevated.
 $ErrorActionPreference = 'Stop'

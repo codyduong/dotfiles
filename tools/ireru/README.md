@@ -1,49 +1,38 @@
 # ireru
 
-ireru installs what a machine should have and deploys the dotfiles. You list software once in `env/catalog/`, pick
-presets per machine, and `ireru apply` makes the machine match. mise does the installing; ireru decides what to ask
-it for, adds the parts mise does not cover (PowerShell modules, setup scripts, dotfiles), and pins versions.
+ireru installs what a machine should have and deploys the dotfiles. You list software once, choose which parts each
+machine gets, and `ireru apply` makes the machine match. mise does most of the installing.
 
-It runs on Windows today. Linux, macOS and Termux compile but have not been run.
+Only Windows has been run so far. Linux, macOS and Termux are written but untested.
+
+## Concepts
+
+- **Item:** one piece of software or setup, such as `ripgrep` or a font. Items live in `env/catalog/`.
+- **Group:** one file in `env/catalog/`, such as `cli.toml`. A group is a set of items.
+- **Preset:** a named list of groups, in `env/presets.toml`, such as `personal`.
+- **Selection:** what this machine gets: presets, plus items or groups added or skipped. It is stored in
+  `~/.config/ireru/selection.toml` and is not tracked.
 
 ## Start
 
-A new machine runs stage0 (see the repo README). stage0 installs Git, clones this repo, installs the pinned mise and
-writes the `ireru` launcher to `~/.local/bin`, then runs `ireru init` and `ireru apply`.
+On a new machine, run stage0 (see the repo README). It installs Git, mise and the `ireru` command, then runs
+`ireru init` and `ireru apply`.
 
 | Command | What it does |
 | --- | --- |
-| `ireru init` | Pick this machine's presets and add-ons. |
-| `ireru apply` | Install the selection and deploy the dotfiles. Shows the plan and asks first; `--dry-run` only shows it. |
-| `ireru status` | Compare the machine with the repo. Changes nothing. Exits 2 when something needs action. |
-| `ireru use <item or group:name>` | Add to this machine's selection. `ireru skip` removes. |
-| `ireru offer` | Ask about catalog entries added since this machine last chose. |
-| `ireru upgrade` | List newer versions. `ireru upgrade <item>` or `--all` upgrades and rewrites the locks. |
-| `ireru lock` | Re-resolve `env/mise.lock` for every platform. `--check` fails if it is stale. |
+| `ireru init` | Choose this machine's presets. |
+| `ireru apply` | Install the selection and deploy the dotfiles. It shows the plan and asks first. `--dry-run` only shows it. |
+| `ireru status` | Show what differs from the repo. Changes nothing. Exits 2 when something needs action. |
+| `ireru use ripgrep`, `ireru use group:cli` | Add an item or a group to this machine. `ireru skip` takes one away. |
+| `ireru upgrade` | List newer versions. `ireru upgrade <item>` or `--all` installs them and updates the pins. |
 
-`ireru` finds the checkout through `$IRERU_HOME`, else `~/.config/ireru/home` (stage0 writes it), else `~/dotfiles`.
-It uses the mise stage0 installed in `~/.local/bin`, or `$IRERU_MISE`.
-
-## Where things live
-
-| Path | Tracked | Holds |
-| --- | --- | --- |
-| `env/catalog/<group>.toml` | yes | Items, one group per file |
-| `env/presets.toml` | yes | Presets: named lists of groups |
-| `env/scripts/<id>/` | yes | Script items |
-| `env/mise.lock` | yes | Every mise tool's version and checksums, for every platform |
-| `env/host.lock` | yes | Versions of host packages (winget and the like) |
-| `env/ireru.toml` | yes | The mise and uv pins, lock platforms, lock policy |
-| `~/.config/ireru/selection.toml` | no | This machine's presets, additions and skips |
-| `~/.config/ireru/deployed.json` | no | Hashes of the dotfiles ireru copied, to tell its copies from your edits |
-
-Under `~/.config/mise`, ireru writes only `conf.d/50-ireru-generated.toml` and `mise.lock`. It never touches your
-`config.toml`. It never commits and never elevates; a script that needs admin asks for UAC itself.
+ireru never touches your own mise `config.toml`, never commits, and never asks for admin itself. A script that
+needs admin shows a UAC prompt.
 
 ## Adding software
 
-An item names a source per platform. `any` covers every platform. The most specific key wins: `windows`; `macos`;
-`ubuntu`, `debian`, `fedora`, `arch`, then `linux`; `termux`, then `android`; `unix` for everything but Windows.
+Add an item to a group file. Each line says where the item comes from on a platform. `any` covers every platform,
+and a platform key (`windows`, `linux`, `macos`) wins over it.
 
 ```toml
 [ripgrep]
@@ -51,79 +40,56 @@ any = "mise:ripgrep"
 
 [powertoys]
 windows = "winget:Microsoft.PowerToys"
-
-[ffmpeg]
-windows = { use = "mise:github:GyanD/codexffmpeg", asset_pattern = "ffmpeg-*-full_build.zip", version = "9.1" }
 ```
 
-Then `ireru lock` to pin it, and `ireru use ripgrep` (or add it to a group in a preset) to install it.
+Then run `ireru lock` to pin its version, and `ireru use ripgrep` to install it.
 
-| Source | Installs through | Version pinned in |
-| --- | --- | --- |
-| `mise:<tool>` and `mise:<backend>:<id>` (aqua, github, http, cargo, npm, go ...) | mise | `env/mise.lock` |
-| `winget:`, `scoop:`, `choco:`, `apt:`, `dnf:`, `pacman:`, `brew:`, `flatpak:` ... | `mise bootstrap packages` | `env/host.lock` |
-| `psgallery:` (PowerShell modules), `pkg:` (Termux) | ireru itself | `env/host.lock` |
-| `script:<id>` | `env/scripts/<id>/` | the script |
-| `dotfiles:<dir>` | copied into `$HOME` | the repo |
+| Source | Use it for |
+| --- | --- |
+| `mise:<tool>` | Command-line tools. Pinned exactly, no admin needed. Prefer this. |
+| `winget:`, `apt:`, `brew:`, `scoop:` ... | Desktop apps and anything with an installer. |
+| `psgallery:` | PowerShell modules. |
+| `script:<id>` | Anything else (see Script items). |
 
-Prefer `mise:` where a tool has one: it pins exactly and installs without admin. Use a host manager for desktop apps
-and anything that needs an installer.
+Linux distributions (`debian`, `fedora`, `arch`, `ubuntu`) and `termux` have their own keys too.
 
 ### Tools from cargo, npm and PyPI
 
-These go through mise's backends, so they install per tool, not into one shared global prefix. Their versions land
-in `env/mise.lock` like any other tool.
+Each tool installs on its own through mise, not into one shared global folder, and its version is pinned like any
+other.
 
-- **cargo.** `any = "mise:cargo:cargo-chef"`. mise uses cargo-binstall when it is installed and builds from source
-  otherwise. A git build: `mise:cargo:https://github.com/<owner>/<repo>` with
-  `version = "tag:v1.2.0"`, `"branch:main"` or `"rev:<sha>"`. mise has no option for a nightly toolchain; a tool
-  that needs one is a script item running `cargo +nightly install`.
-- **npm.** `any = "mise:npm:@yaakapp/cli"`. The generated config sets mise's `npm.package_manager` to `npm`, because
-  mise's default installer keeps each tool's dependency graph in a sidecar next to `mise.lock`. ireru does not deploy
-  the sidecar, and `mise install --locked` refuses a tool without it.
-- **PyPI.** Not through `mise:pipx:` for the same reason: with uv, mise locks the dependency graph in a sidecar.
-  A Python tool is a script item that runs `uv tool install` (see `env/scripts/poetry/`).
+- **cargo:** `any = "mise:cargo:<crate>"`. A build from git uses `mise:cargo:https://github.com/<owner>/<repo>` with
+  `version = "tag:v1.2.0"` (or `branch:` or `rev:`). mise cannot pick a nightly toolchain; that needs a script item.
+- **npm:** `any = "mise:npm:<package>"`.
+- **PyPI:** a script item that runs `uv tool install`, like `env/scripts/poetry/`. `mise:pipx:` does not work
+  here, because its pinned install needs an extra lock file that ireru does not deploy.
 
 ## Script items
 
-For anything that is not a package: a font, a registry setting, a scheduled task, a one-off migration.
+A script item is for things that are not packages: a font, a scheduled task, a one-off cleanup.
 
 ```toml
 [meslo-font]
 windows = "script:meslo-font"
 ```
 
-`env/scripts/meslo-font/` holds two files:
+`env/scripts/meslo-font/` holds two scripts, `test` and `run`. They are `.ps1` files run by PowerShell 7 on Windows and
+`.sh` files run by `sh` elsewhere. Every catalog tool is on their PATH.
 
-- `test`: read-only. Exits 0 when the machine already has what the script provides.
-- `run`: makes it so. Runs only when `test` fails.
+1. `test` checks whether the machine already has it. It changes nothing and exits 0 if so.
+2. `run` runs only when `test` fails.
+3. `test` runs again. If it still fails, `apply` reports it and exits nonzero.
 
-On Windows they are `test.ps1` and `run.ps1`, run by `pwsh`. Elsewhere they are `test.sh` and `run.sh`, run by
-`sh`. Both run through `mise exec`, so every catalog tool is on PATH.
-
-After `run`, ireru runs `test` again. A script whose `test` still fails is reported, and `apply` exits nonzero. So a
-script is idempotent as long as its `test` is accurate. `run` exiting 3010 means "done, reboot to finish".
+So running `apply` twice is safe, as long as `test` is accurate.
 
 ## Dotfiles
 
-`env/catalog/dotfiles.toml` lists the trees: `shared/home`, then `windows/.files/%USERPROFILE%` and the other
-`%VAR%` trees on Windows. Later trees win. On Windows files are copied. A file you edited at home is never overwritten:
-`apply` lists it as `edited`, and copying it back into the repo is up to you.
+`apply` copies `shared/home` into your home folder, and on Windows the trees under `windows/.files/` too. A file you
+edited at home is never overwritten. `apply` lists it as `edited`, and copying it back into the repo is up to you.
 
-## Locks
+## Versions
 
-`env/mise.lock` pins every mise tool, with checksums, for every platform in `env/ireru.toml`, so every machine
-installs the same version. `env/host.lock` records the version of each host package the first time a
-machine installs it. By default an installed package is never moved. `ireru upgrade` is the one way versions change.
+Versions are pinned in `env/mise.lock` and `env/host.lock`. An installed package never moves until you run
+`ireru upgrade`. The policy is in `env/ireru.toml`.
 
-## Development
-
-From `tools/ireru/`:
-
-```
-uv run --no-project --with mypy --with pytest python -m pytest -q
-uv run --no-project --with mypy --with pytest python -m mypy
-```
-
-Never plain `uv run`, which creates a `.venv` and `uv.lock`. The design is `design/r2-synthesis/design.md`; where
-things stand is `HANDOFF.md`.
+To change ireru itself, see `HANDOFF.md` (checks) and `design/r2-synthesis/design.md`.
