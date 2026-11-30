@@ -86,15 +86,26 @@ class LockChange:
 
 
 @dataclass(frozen=True, slots=True)
+class Failed:
+    found: Found
+    code: str  # the installer's exit code as mise prints it: "0x8a150017"
+    version_gone: bool  # the manager has no such version (S8); any other failure is the installer's own
+
+
+@dataclass(frozen=True, slots=True)
 class Applied:
     code: int
-    failed: tuple[Found, ...]  # packages mise named as failed; empty when it named none
+    failed: tuple[Failed, ...]  # packages mise named as failed; empty when it named none
 
 
 Bump = tuple[str, ...] | Literal["all"] | None
 
 # "mise ERROR winget install jqlang.jq failed with exit code: 0x8a150017" [S:winget.rs:188-189]
-_FAILED = re.compile(r"\b([a-z][a-z0-9-]*) install (\S+) failed with ", re.MULTILINE)
+_FAILED = re.compile(r"\b([a-z][a-z0-9-]*) install (\S+) failed with exit code: (\S+)", re.MULTILINE)
+
+# The exit code that means "No version found matching: <v>" (S8, measured for a fresh install and an upgrade). An
+# unpinned install that fails for another reason prints the same mise line with another code.
+_VERSION_GONE = {"winget": "0x8a150017"}
 
 # winget lists an installed entry that has no manifest version (Microsoft.WindowsSDK.10.0.28000) as `<`, `> 1.2` or
 # `Unknown`, and mise passes that on as `installed_version`: installed, but no version a pin could name.
@@ -206,8 +217,10 @@ class Mise:
     def packages_apply(self, *, dry_run: bool = False) -> Applied:
         """winget stops its batch at the first failed package (S8), and only mise's error line names it."""
         ran = self._call(["bootstrap", "packages", "apply", "--yes", *(["--dry-run"] if dry_run else [])], capture=False)
-        failed = tuple(Found(_kind(m), PkgId(p)) for m, p in _FAILED.findall(ran.err)) if ran.code else ()
-        return Applied(ran.code, failed)
+        if ran.code == 0:
+            return Applied(0, ())
+        failed = (Failed(Found(_kind(m), PkgId(p)), c, c.lower() == _VERSION_GONE.get(m)) for m, p, c in _FAILED.findall(ran.err))
+        return Applied(ran.code, tuple(failed))
 
     def packages_upgrade(self, keys: Sequence[str], *, dry_run: bool = False) -> int:
         """No keys: every configured package that is installed."""

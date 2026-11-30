@@ -39,6 +39,7 @@ class FakeMise:
         self.offered: dict[str, list[str]] = {}  # package -> versions its source offers, newest last
         self.tools: set[str] = set()
         self.by_hand: dict[str, str] = {}  # config.toml [tools]
+        self.broken: dict[str, str] = {}  # package -> the installer's exit code: every install of it fails
         self.scripts: dict[str, list[int]] = {}  # "meslo-font/test" -> exit codes in call order; the last repeats
         self.calls: list[str] = []
 
@@ -71,6 +72,8 @@ class FakeMise:
                     have = self.winget.get(pkg)
                     if dry or (have is not None and want in ("latest", have)):
                         continue
+                    if pkg in self.broken:
+                        return Ran(1, "", f"mise ERROR winget install {pkg} failed with exit code: {self.broken[pkg]}\n")
                     version = self.offered[pkg][-1] if want == "latest" else want
                     if version not in self.offered.get(pkg, []):
                         return Ran(1, "", f"mise ERROR winget install {pkg} failed with exit code: 0x8a150017\n")
@@ -346,6 +349,23 @@ def test_under_unoffered_latest_a_gone_pin_installs_latest_and_exits_degraded(
     assert err == ""
     assert "host packages: winget:GnuPG.GnuPG degraded: its accepted version is gone from the source; latest instead\n" in out
     assert machine.mise.winget["GnuPG.GnuPG"] == "2.5.26"
+
+
+def test_a_pin_that_fails_for_another_reason_is_an_error_not_a_gone_version(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine.mise.broken = {"Microsoft.PowerShell": "0x80070643"}  # the installer failed: offered, but not installed
+    code, out, err = run_apply(machine, capsys)
+    assert code is Exit.ERROR
+    assert err == WITHHELD + "error: host packages: winget:Microsoft.PowerShell did not install: winget exit code 0x80070643\n"
+    assert out.startswith(
+        PLAN.format(suffix=":")
+        + "host packages: mise bootstrap packages apply\n"
+        "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
+        "host packages: mise bootstrap packages apply\n"
+        "native: psgallery:posh-git 1.1.0: installed\n"
+    )
+    assert "Microsoft.PowerShell" not in machine.mise.winget
 
 
 def test_dry_run_writes_nothing_and_says_what_would_happen(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
