@@ -262,8 +262,10 @@ def _target(mise: Mise, dry_run: bool) -> Iterator[Mise]:
         yield mise.staged(Path(tmp))
 
 
-def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False) -> Exit:
-    """Converge this machine on its compiled fragment, in the order the module docstring gives."""
+def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False, ask: bool = True) -> Exit:
+    """Converge this machine on its compiled fragment, in the order the module docstring gives. On a terminal it asks
+    before changing anything, then ends with `offer`; `ask=False` is for a caller that has asked already (`use`)."""
+    tty = ask and not dry_run and _interactive()
     desired = resolve(ctx.catalog, ctx.selection, ctx.host)
     problems: list[str] = []
     _mise_version(ctx, mise, problems, dry_run=dry_run)
@@ -276,6 +278,9 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
     if plan.compiled.tools and not tracked_lock.exists():
         print("error: env/mise.lock is missing: run `ireru lock` first", file=sys.stderr)
         return Exit.ERROR
+    if tty and input("Apply? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("nothing applied")
+        return Exit.OK
     with _target(mise, dry_run) as target:
         if tracked_lock.exists():
             write_atomic(target.config_dir / LOCK, tracked_lock.read_bytes())
@@ -297,7 +302,10 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
             print(f"host.lock: would record first sightings of what is installed now: {seen}")
     else:
         _finish(ctx, mise, managers, desired)
-    return _verdict(plan, problems)
+    verdict = _verdict(plan, problems)
+    if tty and model_pending(ctx.catalog, ctx.selection, ctx.seen, ctx.host):
+        offer(ctx)
+    return verdict
 
 
 def _mise_version(ctx: Context, mise: Mise, problems: list[str], *, dry_run: bool) -> None:
@@ -755,7 +763,7 @@ def use(ctx: Context, refs: Sequence[str]) -> Exit:
             print(f"warning: {' '.join(still)} stays skipped by `{ref_text(ref)}` in skip; remove that entry to install it")
     if _interactive() and input("Apply now? [y/N] ").strip().lower() in ("y", "yes"):
         applied = replace(ctx, selection=new, seen=seen)
-        return apply(applied, open_mise(applied), MANAGERS)
+        return apply(applied, open_mise(applied), MANAGERS, ask=False)
     print("`ireru apply` installs it")
     return Exit.OK
 

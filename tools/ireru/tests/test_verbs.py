@@ -135,7 +135,8 @@ def test_use_on_a_terminal_applies_when_asked(
 ) -> None:
     applied: list[Context] = []
 
-    def fake_apply(ctx: Context, mise: object, managers: object, *, dry_run: bool = False) -> Exit:
+    def fake_apply(ctx: Context, mise: object, managers: object, *, dry_run: bool = False, ask: bool = True) -> Exit:
+        assert not ask, "use has asked already"
         applied.append(ctx)
         return Exit.OK
 

@@ -4,6 +4,7 @@ home and a temporary git checkout."""
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -233,22 +234,25 @@ WITHHELD = (
 )
 
 
+APPLIED = (
+    "host packages: mise bootstrap packages apply\n"
+    "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
+    "host packages: mise bootstrap packages apply\n"
+    "native: psgallery:posh-git 1.1.0: installed\n"
+    "tools: mise install --locked\n"
+    "script mise-shims-path: satisfied\n"
+    "script meslo-font: done\n"
+    "host.lock: recorded first sightings: winget:7zip.7zip 25.01\n"
+    "Tracked files changed (review, then commit; ireru never commits):\n"
+    "   M env/host.lock\n"
+)
+
+
 def test_apply_adopts_what_is_installed_retries_a_gone_pin_and_records_first_sightings(
     machine: Machine, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, out, err = run_apply(machine, capsys)
-    assert out == PLAN.format(suffix=":") + (
-        "host packages: mise bootstrap packages apply\n"
-        "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply\n"
-        "native: psgallery:posh-git 1.1.0: installed\n"
-        "tools: mise install --locked\n"
-        "script mise-shims-path: satisfied\n"
-        "script meslo-font: done\n"
-        "host.lock: recorded first sightings: winget:7zip.7zip 25.01\n"
-        "Tracked files changed (review, then commit; ireru never commits):\n"
-        "   M env/host.lock\n"
-    )
+    assert out == PLAN.format(suffix=":") + APPLIED
     assert err == WITHHELD
     assert code is Exit.OK
     assert machine.mise.winget == {
@@ -357,6 +361,45 @@ def test_dry_run_writes_nothing_and_says_what_would_happen(machine: Machine, cap
     assert machine.gallery.have == {}
     assert not (machine.home / ".config" / "mise").exists()
     assert machine.git("status", "--porcelain") == ""
+
+
+def at_a_terminal(monkeypatch: pytest.MonkeyPatch, *lines: str) -> None:
+    """A person at a terminal: `input()` reads these lines from stdin."""
+    monkeypatch.setattr("ireru.apply._interactive", lambda: True)
+    monkeypatch.setattr("sys.stdin", io.StringIO("".join(f"{line}\n" for line in lines)))
+
+
+def test_on_a_terminal_apply_asks_first_and_a_no_changes_nothing(
+    machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at_a_terminal(monkeypatch, "n")
+    code, out, err = run_apply(machine, capsys)
+    assert out == PLAN.format(suffix=":") + "Apply? [y/N] nothing applied\n"
+    assert (code, err) == (Exit.OK, "")
+    assert machine.mise.calls == []
+    assert machine.mise.winget == {"Git.Git": "2.55.0", "Docker.DockerDesktop": "4.40.0"}
+    assert not (machine.home / ".config" / "mise").exists()
+    assert machine.git("status", "--porcelain") == ""
+
+
+def test_on_a_terminal_apply_ends_with_offer(
+    machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = machine.home / ".config" / "ireru" / "seen.toml"
+    seen.write_text(seen.read_text(encoding="utf-8").replace('"lazygit", ', ""), encoding="utf-8")
+    at_a_terminal(monkeypatch, "y", "n")
+    code, out, err = run_apply(machine, capsys)
+    assert out == PLAN.format(suffix=":") + "Apply? [y/N] " + APPLIED + "lazygit (cli)\n  (a)dd / (n)ot now / (s)kip forever [n]: "
+    assert (code, err) == (Exit.OK, WITHHELD)
+    assert '"lazygit"' in seen.read_text(encoding="utf-8")
+
+
+def test_off_a_terminal_apply_neither_asks_nor_offers(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
+    seen = machine.home / ".config" / "ireru" / "seen.toml"
+    seen.write_text(seen.read_text(encoding="utf-8").replace('"lazygit", ', ""), encoding="utf-8")
+    code, out, _ = run_apply(machine, capsys)
+    assert (code, out) == (Exit.OK, PLAN.format(suffix=":") + APPLIED)
+    assert '"lazygit"' not in seen.read_text(encoding="utf-8")
 
 
 def test_a_mise_off_the_pin_self_updates_first(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
