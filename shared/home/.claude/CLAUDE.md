@@ -21,6 +21,11 @@ How I want you to operate across projects (project configs refine these):
   hallucinated or stale APIs — verify before asserting.
 - **Prefer the idiomatic path.** Reach for the library/standard/deterministic tool before
   writing bespoke "magical" code; justify any custom abstraction.
+- **One language per script.** Write each script entirely in one language. Don't embed a
+  program in another language inside it: no multi-line awk/sed programs, `python -c` blocks,
+  or heredocs fed to another interpreter from a shell script. A one-line filter is fine. When
+  a shell script outgrows plain shell, write the whole thing in Python, Ruby or JS instead.
+  The same goes for ad-hoc commands.
 - **Earn methodology/tooling claims with evidence.** Peer-reviewed > preprint > practitioner
   folklore; show the skeptic's column; distinguish a real problem from one a shiny tool
   merely claims to solve.
