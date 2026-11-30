@@ -198,10 +198,11 @@ local tabAttention = {}
 -- with no file (a shell, another program) shows as done.
 local ATTENTION_DIR = wezterm.home_dir .. "/.local/state/wezterm/attention/"
 local ATTENTION = {
-	blocked = { background = "#CC3802" }, -- tan: a prompt it can't get past without you
-	failed = { background = "#CC3802" }, -- the turn errored (rate limit, auth, server)
-	done = { background = "#9A348E" }, -- plum: your turn, nothing running
-	background = { foreground = "#DA627D" }, -- blush text: turn over, background work will wake it, no action needed
+	-- M365Princess has no red or green: crimson and fern extend it, fern kept clear of the teal mode segment
+	blocked = { background = "#DA627D" }, -- blush: a prompt it can't get past without you
+	failed = { background = "#C0143C" }, -- crimson: the turn errored (rate limit, auth, server)
+	done = { background = "#3F8F4A" }, -- fern: your turn, nothing running
+	background = { foreground = "#3F8F4A" }, -- fern text: turn over, background work will wake it, no action needed
 }
 -- key: window_id, see redraw_tab_bar
 local tabBarFrames = {}
