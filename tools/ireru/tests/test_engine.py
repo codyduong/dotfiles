@@ -18,6 +18,7 @@ from typing import ClassVar
 import pytest
 
 from ireru.apply import Context, Exit, apply, load_context, lock, status, upgrade
+from ireru.cli import main
 from ireru.compile import FRAGMENT, NativeReq
 from ireru.kinds import Kind
 from ireru.locks import Pinned
@@ -412,3 +413,10 @@ def test_run_process_echoes_stderr_and_keeps_it(capfd: pytest.CaptureFixture[str
     ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), False)
     assert (ran.code, ran.out, ran.err) == (1, "", "mise ERROR winget install X failed with\n")
     assert capfd.readouterr() == ("out\n", "mise ERROR winget install X failed with\n")
+
+
+def test_the_cli_names_the_missing_mise(machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("IRERU_MISE", raising=False)
+    exe = machine.home / ".local" / "bin" / ("mise.exe" if sys.platform == "win32" else "mise")
+    assert main(["status"]) == Exit.ERROR
+    assert capsys.readouterr().err == f"error: no mise at {exe}: stage0 installs the pinned one there (or set IRERU_MISE)\n"

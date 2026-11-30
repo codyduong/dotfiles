@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 
 from .apply import Context, Exit, apply, compile_text, init, load_context, lock, offer, open_mise, skip, status, upgrade, use
 from .host import Family, universe_hosts
+from .mise import MiseError
 from .model import LockMode
 from .native import MANAGERS
 
@@ -59,4 +60,8 @@ def main(argv: Sequence[str]) -> int:
         "upgrade": lambda: upgrade(ctx, open_mise(ctx), MANAGERS, ns.targets, everything=ns.everything),
         "compile": lambda: _compile(ctx, ns.host),
     }
-    return verbs[ns.verb]()
+    try:
+        return verbs[ns.verb]()
+    except MiseError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return Exit.ERROR
