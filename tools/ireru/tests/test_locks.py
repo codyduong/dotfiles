@@ -63,36 +63,24 @@ def everything() -> Selection:
     return Selection(MachineCode("1ff435"), (), tuple(ItemRef(ItemId(i)) for i in CATALOG.items), (), None)
 
 
-def never(kind: Kind | PluginKind, a: str, b: str) -> Order:
-    raise AssertionError("not ordered here")
-
-
 def test_probe_rows_land_on_scoped_and_case_folded_keys() -> None:
     rows = [
         (Found(Kind.APT, PkgId("git")), "1:2.43.0-1ubuntu7.1"),  # unscoped, as mise reports it
         (Found(Kind.APT, PkgId("postgresql")), "16"),  # apt names are case-sensitive: not catalog "PostgreSQL"
         (Found(Kind.APT, PkgId("curl")), "8.5"),  # not desired here
     ]
-    got = installed_on(resolve(CATALOG, everything(), UBUNTU), UBUNTU, rows, never)
+    got = installed_on(resolve(CATALOG, everything(), UBUNTU), UBUNTU, rows)
     assert {k: v.version for k, v in got.items()} == {LockKey("apt:git@ubuntu-24.04"): "1:2.43.0-1ubuntu7.1"}
 
     rows = [
         (Found(Kind.WINGET, PkgId("GIT.GIT")), "2.55.0"),  # winget ids ignore case
         (Found(Kind.PSGALLERY, PkgId("Posh-Git")), "1.1.0"),  # a bare native name, in another case
     ]
-    asked: list[tuple[str, str, str]] = []
-
-    def order(kind: Kind | PluginKind, a: str, b: str) -> Order:
-        asked.append((kind, a, b))
-        return Order.NEWER
-
-    got = installed_on(resolve(CATALOG, everything(), WINDOWS), WINDOWS, rows, order)
+    got = installed_on(resolve(CATALOG, everything(), WINDOWS), WINDOWS, rows)
     assert {k: v.version for k, v in got.items()} == {
         LockKey("winget:Git.Git"): "2.55.0",
         LockKey("psgallery:posh-git"): "1.1.0",
     }
-    assert got[LockKey("winget:Git.Git")].vs("2.53.0") is Order.NEWER
-    assert asked == [(Kind.WINGET, "2.55.0", "2.53.0")]  # the installed version first, as the manager orders it
 
 
 def test_two_items_with_one_source_must_agree_on_policy() -> None:
@@ -176,7 +164,7 @@ def test_prune_keeps_every_release_and_drops_orphans_ignored_and_hand_pinned() -
 def test_record_first_seen_skips_ignored_and_hand_pinned_and_never_moves_an_entry() -> None:
     desired = resolve(CATALOG, everything(), WINDOWS)
     installed = {
-        LockKey(k): Installed(v, lambda other: Order.UNKNOWN)
+        LockKey(k): Installed(v)
         for k, v in {
             "winget:Git.Git": "2.55.0",
             "psgallery:posh-git": "1.1.0",
@@ -201,8 +189,8 @@ def test_probe_before_pin_skips_or_demotes_only_gone_versions_that_would_install
         k["Float"]: Latest("rolling"),
     }
     installed = {
-        k["Here"]: Installed("1.0", lambda other: Order.SAME),
-        k["Down"]: Installed("3.0", lambda other: Order.NEWER),
+        k["Here"]: Installed("1.0"),
+        k["Down"]: Installed("3.0"),
     }
     asked: list[tuple[LockKey, str]] = []
 

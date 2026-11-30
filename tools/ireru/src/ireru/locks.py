@@ -9,20 +9,20 @@ source's pin class (kinds.py), so the policy never promises more than the source
   RELEASE_BOUND  as PRUNABLE, with the distro release in the key (`apt:git@ubuntu-24.04`)
   ROLLING        recorded for reports only; never emitted as a pin
 
-Moving an installed package DOWN needs a manager that can (`KindInfo.can_downgrade`); where it cannot, or where the
-manager cannot order the two versions, the answer is `ahead-of-lock`, never a pin that could fail the whole batch.
+Moving an installed package DOWN needs a manager that can (`KindInfo.can_downgrade`); where it cannot, or where
+`version_order` cannot order the two versions, the answer is `ahead-of-lock`, never a pin that could fail the whole batch.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
-from functools import partial
 from typing import Literal, NewType, assert_never
 
 from .host import Host
-from .kinds import Kind, Pin, PluginKind, id_key
+from .kinds import Pin, id_key
 from .model import Catalog, CatalogError, Desired, Found, LockMode, LockPolicy, Package, Unoffered, host_packages
 
 LockKey = NewType("LockKey", str)  # "winget:Git.Git" | "apt:git@ubuntu-24.04" | "psgallery:PSFzf"
@@ -64,27 +64,41 @@ Request = Install | Withheld
 
 
 class Order(Enum):
-    """An installed version against another version of the same package, by its manager's own ordering."""
+    """An installed version against another version of the same package."""
 
     OLDER = "older"
     SAME = "same"
     NEWER = "newer"
-    UNKNOWN = "unknown"  # the manager cannot order them ("Unknown", "> 1.0", unparseable)
+    UNKNOWN = "unknown"  # not both dotted numbers ("Unknown", "1:2.43.0-1ubuntu7.1", "2.4.0-beta0")
+
+
+_DOTTED = re.compile(r"\d+(\.\d+)*")
+
+
+def version_order(have: str, other: str) -> Order:
+    """Dotted numbers only, compared part by part with trailing zeros ignored (`1.0` is `1.0.0`), as winget and NuGet
+    compare them. Every other shape is UNKNOWN, so the policy pins nothing over it: dpkg's epochs and revisions, rpm's
+    releases and prerelease tags each order their own way, and none is built."""
+    if not (_DOTTED.fullmatch(have) and _DOTTED.fullmatch(other)):
+        return Order.UNKNOWN
+    left, right = (_trimmed(v) for v in (have, other))
+    return Order.OLDER if left < right else Order.NEWER if left > right else Order.SAME
+
+
+def _trimmed(version: str) -> tuple[int, ...]:
+    parts = [int(p) for p in version.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
 
 
 @dataclass(frozen=True, slots=True)
 class Installed:
     version: str | None  # None: installed, but its manager reports no version (winget's `<`), so nothing records one
-    vs: Callable[[str], Order]  # how `version` orders against another version
 
 
-def _unknown(other: str) -> Order:
-    return Order.UNKNOWN
-
-
-# I/O seams. `ManagerOrder`: dpkg, rpm and winget each order versions their own way. `Offers`: does the source still
-# offer this exact version (`winget show --exact --version`, `apt-cache madison`, `dnf list --showduplicates`)?
-ManagerOrder = Callable[[Kind | PluginKind, str, str], Order]
+# I/O seam: does the source still offer this exact version (`winget show --exact --version`, `apt-cache madison`,
+# `dnf list --showduplicates`)?
 Offers = Callable[[LockKey, str], bool]
 
 
@@ -98,9 +112,7 @@ def lock_key(pkg: Package, host: Host) -> LockKey:
     return LockKey(f"{pkg.kind}:{pkg.id}{scope}")
 
 
-def installed_on(
-    desired: Desired, host: Host, rows: Iterable[tuple[Found, str | None]], order: ManagerOrder
-) -> dict[LockKey, Installed]:
+def installed_on(desired: Desired, host: Host, rows: Iterable[tuple[Found, str | None]]) -> dict[LockKey, Installed]:
     """What the probe saw, keyed like the lock. Probe rows are unscoped (`apt:git`, a bare psgallery name) and may
     differ in case where the manager ignores it; each lands on its desired package's scoped key.
 
@@ -112,7 +124,7 @@ def installed_on(
         key = key_of(desired, host, found)
         version = raw if raw is not None and raw[:1].isdigit() else None
         if key is not None:
-            out[key] = Installed(version, _unknown if version is None else partial(order, found.kind, version))
+            out[key] = Installed(version)
     return out
 
 
@@ -155,7 +167,8 @@ def decide(pkg: Package, accepted: str | None, installed: Installed | None, mode
 
 def _enforce(target: str, installed: Installed | None, can_downgrade: bool) -> Request:
     """Fail closed: pin over an installed package only when it is the target or proven older than it."""
-    if installed is None or installed.version == target or installed.vs(target) in (Order.OLDER, Order.SAME):
+    have = installed.version if installed is not None else None
+    if installed is None or have == target or (have is not None and version_order(have, target) in (Order.OLDER, Order.SAME)):
         return Pinned(target, retry_unpinned=False)
     return Downgrade(target) if can_downgrade else Latest("ahead-of-lock")
 

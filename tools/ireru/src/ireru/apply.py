@@ -34,7 +34,7 @@ from .compile import (
 from .deploy import deploy, summary
 from .host import Family, Host, host_from, universe_hosts
 from .identity import MachineCode, derive
-from .kinds import Kind, PluginKind, Route
+from .kinds import Kind, Route
 from .loader import (
     IreruConfig,
     load_catalog,
@@ -60,7 +60,6 @@ from .locks import (
     Installed,
     Latest,
     LockKey,
-    Order,
     Pinned,
     Request,
     Shortfall,
@@ -224,11 +223,6 @@ def _plan(
     return _Plan(requests, short, compiled, text)
 
 
-def _unordered(kind: Kind | PluginKind, a: str, b: str) -> Order:
-    """No manager's version order is built yet, so an installed version that is not the target is `ahead-of-lock`."""
-    return Order.UNKNOWN
-
-
 def _probe(ctx: Context, mise: Mise, managers: Managers, desired: Desired) -> dict[LockKey, Installed]:
     """What is installed of this machine's host packages, whatever the deployed fragment says. mise reports only the
     packages its config names, so the probe stages a fragment that names each one at `latest`."""
@@ -239,7 +233,7 @@ def _probe(ctx: Context, mise: Mise, managers: Managers, desired: Desired) -> di
         with tempfile.TemporaryDirectory(prefix="ireru-probe-") as tmp:
             write_atomic(Path(tmp) / FRAGMENT, render_machine(probe, min_mise=ctx.cfg.mise, selection_label="probe"))
             rows += [(s.found, s.version) for s in mise.staged(Path(tmp)).packages_status() if s.installed]
-    return installed_on(desired, ctx.host, rows, _unordered)
+    return installed_on(desired, ctx.host, rows)
 
 
 def _native_rows(desired: Desired, managers: Managers) -> list[tuple[Found, str]]:
@@ -392,7 +386,7 @@ def _native(
     dry_run: bool,
 ) -> None:
     """Probed again here: the host phase may have just installed the manager (pwsh)."""
-    here = {**installed, **installed_on(desired, ctx.host, _native_rows(desired, managers), _unordered)}
+    here = {**installed, **installed_on(desired, ctx.host, _native_rows(desired, managers))}
     for req in _plan(ctx, desired, ctx.lock, here).compiled.native:
         name = f"{req.kind}:{req.id}"
         key = key_of(desired, ctx.host, Found(req.kind, PkgId(req.id)))

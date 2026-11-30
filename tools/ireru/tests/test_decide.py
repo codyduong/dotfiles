@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ireru.kinds import Kind, KindInfo, Pin, Route, info
-from ireru.locks import Downgrade, Installed, Latest, Order, Pinned, Request, decide
+from ireru.locks import Downgrade, Installed, Latest, Order, Pinned, Request, decide, version_order
 from ireru.model import LockMode, LockPolicy, Package, PkgId
 
 ACCEPTED = "2.0"
@@ -26,8 +26,8 @@ def float_order(a: str, b: str) -> Order:
     return Order.OLDER if float(a) < float(b) else Order.NEWER if float(a) > float(b) else Order.SAME
 
 
-def have(version: str | None, order: Callable[[str, str], Order] = float_order) -> Installed | None:
-    return None if version is None else Installed(version, lambda other: order(version, other))
+def have(version: str | None) -> Installed | None:
+    return None if version is None else Installed(version)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,14 +83,6 @@ def test_every_cell_matches_the_spec_table() -> None:
     assert all(hits.values()), hits
 
 
-def dotted(a: str, b: str) -> Order:
-    try:
-        left, right = tuple(int(x) for x in a.split(".")), tuple(int(x) for x in b.split("."))
-    except ValueError:
-        return Order.UNKNOWN
-    return Order.OLDER if left < right else Order.NEWER if left > right else Order.SAME
-
-
 def test_named_cells() -> None:
     """Literal answers from the per-manager table, with real manager kinds."""
     a, b = LockMode.NEW_INSTALLS, LockMode.EXACT
@@ -99,7 +91,7 @@ def test_named_cells() -> None:
             can_downgrade: bool = False, accepted: str | None = "2.53.0") -> Request:
         ki = KindInfo(Route.MISE_PKG, Pin.PRUNABLE, can_downgrade=can_downgrade, opts=frozenset(), case_insensitive_ids=True)
         pkg = Package(Kind.WINGET, PkgId("Git.Git"), ki, hand, lock, None, {})
-        return decide(pkg, accepted, have(installed, dotted), mode)
+        return decide(pkg, accepted, have(installed), mode)
 
     assert git("2.55.0", a) == Latest("installed")
     assert git(None, a) == Pinned("2.53.0", retry_unpinned=True)
@@ -108,6 +100,8 @@ def test_named_cells() -> None:
     assert git("2.55.0", b, can_downgrade=True) == Downgrade("2.53.0")
     assert git("2.40.0", b) == Pinned("2.53.0", retry_unpinned=False)
     assert git("2.53.0", b) == Pinned("2.53.0", retry_unpinned=False)
+    assert git("2.9.0", b, accepted="2.10.0") == Pinned("2.10.0", retry_unpinned=False)  # numbers, not strings
+    assert git("2.53", b) == Pinned("2.53.0", retry_unpinned=False)  # the same version
     assert git("2.40.0", a, lock=LockPolicy.STRICT) == Pinned("2.53.0", retry_unpinned=False)
     assert git("2.55.0", a, lock=LockPolicy.STRICT) == Latest("ahead-of-lock")
     assert git("2.55.0", b, lock=LockPolicy.IGNORE, hand="2.0.0") == Latest("ignored")
@@ -124,11 +118,22 @@ def test_named_cells() -> None:
     assert git(None, a, hand="2.58.0", accepted=None) == Pinned("2.58.0", retry_unpinned=False)
 
     apt = Package(Kind.APT, PkgId("git"), info(Kind.APT), None, LockPolicy.DEFAULT, None, {})
-    assert decide(apt, "1:2.43.0-1ubuntu7.1", have("1:2.45.0-1", lambda x, y: Order.NEWER), b) == Latest("ahead-of-lock")
+    assert decide(apt, "1:2.43.0-1ubuntu7.1", have("1:2.45.0-1"), b) == Latest("ahead-of-lock")
+    assert decide(apt, "1:2.43.0-1ubuntu7.1", Installed(None), b) == Latest("ahead-of-lock")  # installed, no version
     pacman = Package(Kind.PACMAN, PkgId("git"), info(Kind.PACMAN), None, LockPolicy.STRICT, None, {})
     assert decide(pacman, "2.50.0-1", None, b) == Latest("rolling")
     posh = Package(Kind.PSGALLERY, PkgId("posh-git"), info(Kind.PSGALLERY), None, LockPolicy.DEFAULT, None, {})
     assert decide(posh, "1.1.0", None, a) == Pinned("1.1.0", retry_unpinned=True)
+
+
+def test_version_order_compares_dotted_numbers_and_orders_nothing_else() -> None:
+    assert version_order("2.55.0", "2.53.0") is Order.NEWER
+    assert version_order("2.9", "2.10") is Order.OLDER
+    assert version_order("1.0", "1.0.0") is Order.SAME
+    assert version_order("10.0.26100.1", "10.0.26100") is Order.NEWER
+    for other in ("1:2.43.0-1ubuntu7.1", "2.4.0-beta0", "Unknown", "v2.0", "> 1.0", "2..0"):
+        assert version_order(other, "2.0") is Order.UNKNOWN
+        assert version_order("2.0", other) is Order.UNKNOWN
 
 
 def test_apt_and_dnf_never_downgrade() -> None:

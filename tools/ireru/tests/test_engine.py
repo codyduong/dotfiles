@@ -23,6 +23,7 @@ from ireru.cli import main
 from ireru.compile import FRAGMENT, NativeReq
 from ireru.kinds import Kind
 from ireru.locks import Pinned
+from ireru.model import LockMode
 from ireru.mise import Mise, Ran, run_process
 from ireru.native import NativeManager, Outcome
 
@@ -366,6 +367,16 @@ def test_a_pin_that_fails_for_another_reason_is_an_error_not_a_gone_version(
         "native: psgallery:posh-git 1.1.0: installed\n"
     )
     assert "Microsoft.PowerShell" not in machine.mise.winget
+
+
+def test_exact_mode_moves_an_older_install_up_to_the_lock_and_leaves_a_newer_one(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine.mise.winget["Git.Git"] = "2.40.0"  # the lock says 2.53.0
+    machine.mise.winget["Microsoft.PowerShell"] = "7.6.2"  # the lock says 7.6.1; winget cannot downgrade
+    ctx = load_context(mode_override=LockMode.EXACT)
+    assert apply(ctx, machine.runner(), machine.managers()) is Exit.OK
+    assert (machine.mise.winget["Git.Git"], machine.mise.winget["Microsoft.PowerShell"]) == ("2.53.0", "7.6.2")
 
 
 def test_apply_reports_a_dotfile_it_could_not_place(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:

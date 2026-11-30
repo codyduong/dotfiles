@@ -13,9 +13,9 @@ from pathlib import Path
 from ireru.compile import compile_universe, fragment, render_universe
 from ireru.host import host_from, universe_hosts
 from ireru.identity import MachineCode
-from ireru.kinds import Kind, PluginKind
+from ireru.kinds import Kind
 from ireru.loader import load_catalog, load_host_lock, load_seen, load_selection, load_ireru_config
-from ireru.locks import Order, installed_on, requests_for
+from ireru.locks import installed_on, requests_for
 from ireru.model import Found, LockMode, PkgId, pending, resolve
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -25,15 +25,6 @@ OUT = FIXTURES / "generated"
 WINDOWS = host_from("Windows", {}, termux=False)
 UBUNTU = host_from("Linux", {"ID": "ubuntu", "ID_LIKE": "debian", "VERSION_ID": "24.04"}, termux=False)
 TERMUX = host_from("Linux", {}, termux=True)
-
-
-def dotted_order(kind: Kind | PluginKind, a: str, b: str) -> Order:
-    """A stand-in manager order for dotted numeric versions: a against b."""
-    try:
-        left, right = tuple(int(x) for x in a.split(".")), tuple(int(x) for x in b.split("."))
-    except ValueError:
-        return Order.UNKNOWN
-    return Order.OLDER if left < right else Order.NEWER if left > right else Order.SAME
 
 
 # What the Windows probe saw: Git is NEWER than the lock (2.55.0 over 2.53.0), PowerToys matches it, PowerShell is
@@ -49,7 +40,7 @@ def build() -> dict[str, str]:
     cat = load_catalog(ENV, cfg)
     sel, _ = load_selection(FIXTURES / "state" / "selection.toml", MachineCode("1ff435"), cat)
     lock = load_host_lock(ENV / "host.lock")
-    windows_installed = installed_on(resolve(cat, sel, WINDOWS), WINDOWS, WINDOWS_ROWS, dotted_order)
+    windows_installed = installed_on(resolve(cat, sel, WINDOWS), WINDOWS, WINDOWS_ROWS)
     out: dict[str, str] = {}
     for name, host, installed in (("windows", WINDOWS, windows_installed), ("ubuntu", UBUNTU, {}), ("termux", TERMUX, {})):
         out[f"machine.{name}.toml"] = fragment(
