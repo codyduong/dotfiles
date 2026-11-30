@@ -269,10 +269,14 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
     tty = ask and not dry_run and _interactive()
     desired = resolve(ctx.catalog, ctx.selection, ctx.host)
     problems: list[str] = []
-    _mise_version(ctx, mise, problems, dry_run=dry_run)
+    # `[bootstrap] mise` is exact everywhere but Termux, where `pkg` owns mise and the pin is a floor (min_version).
+    have = mise.version()
+    update = have != ctx.cfg.mise and ctx.host.family is not Family.TERMUX
     installed = _probe(ctx, mise, managers, desired)
     plan = _plan(ctx, desired, ctx.lock, installed)
     _print_plan(ctx, plan, dry_run=dry_run)
+    if update:
+        print(f"mise: {'would self-update' if dry_run else 'self-update'} {have} -> {ctx.cfg.mise}")
     for key in unversioned(desired, ctx.host, installed):
         print(f"host packages: {key} is installed, but its manager reports no version: adopted; env/host.lock records none")
     tracked_lock = ctx.env_dir / "mise.lock"
@@ -282,6 +286,8 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
     if tty and input("Apply? [y/N] ").strip().lower() not in ("y", "yes"):
         print("nothing applied")
         return Exit.OK
+    if update and not dry_run and mise.self_update(ctx.cfg.mise) != 0:
+        problems.append(f"mise: `mise self-update {ctx.cfg.mise}` failed on mise {have}; stage0 installs the pinned mise")
     with _target(mise, dry_run) as target:
         if tracked_lock.exists():
             write_atomic(target.config_dir / LOCK, tracked_lock.read_bytes())
@@ -307,17 +313,6 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
     if tty and model_pending(ctx.catalog, ctx.selection, ctx.seen, ctx.host):
         offer(ctx)
     return verdict
-
-
-def _mise_version(ctx: Context, mise: Mise, problems: list[str], *, dry_run: bool) -> None:
-    """`[bootstrap] mise` is exact everywhere but Termux, where `pkg` owns mise and the pin is a floor (min_version)."""
-    have = mise.version()
-    if have == ctx.cfg.mise or ctx.host.family is Family.TERMUX:
-        return
-    if dry_run:
-        print(f"mise: would self-update {have} -> {ctx.cfg.mise}")
-    elif mise.self_update(ctx.cfg.mise) != 0:
-        problems.append(f"mise: `mise self-update {ctx.cfg.mise}` failed on mise {have}; stage0 installs the pinned mise")
 
 
 def _machine_name(ctx: Context) -> str:

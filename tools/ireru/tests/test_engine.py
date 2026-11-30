@@ -423,10 +423,28 @@ def test_off_a_terminal_apply_neither_asks_nor_offers(machine: Machine, capsys: 
     assert '"lazygit"' not in seen.read_text(encoding="utf-8")
 
 
-def test_a_mise_off_the_pin_self_updates_first(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_mise_off_the_pin_self_updates_before_any_other_change(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     machine.mise.version = "2026.11.10"
-    run_apply(machine, capsys)
+    _, out, _ = run_apply(machine, capsys)
+    assert out.startswith(PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nhost packages: mise bootstrap packages apply\n")
     assert machine.mise.calls[0] == "self-update 2026.11.12 --yes"
+
+
+def test_a_mise_off_the_pin_is_left_alone_when_the_answer_is_no(
+    machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.mise.version = "2026.11.10"
+    at_a_terminal(monkeypatch, "n")
+    code, out, _ = run_apply(machine, capsys)
+    assert (code, out) == (Exit.OK, PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nApply? [y/N] nothing applied\n")
+    assert (machine.mise.calls, machine.mise.version) == ([], "2026.11.10")
+
+
+def test_a_mise_off_the_pin_is_left_alone_without_a_tracked_lock(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
+    machine.mise.version = "2026.11.10"
+    (machine.repo / "env" / "mise.lock").unlink()
+    assert run_apply(machine, capsys)[0] is Exit.ERROR
+    assert (machine.mise.calls, machine.mise.version) == ([], "2026.11.10")
 
 
 def test_apply_refuses_tools_without_a_tracked_lock(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
