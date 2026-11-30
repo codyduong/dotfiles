@@ -5,7 +5,8 @@
 $ErrorActionPreference = 'Stop'
 $vars = [ordered]@{
     OLLAMA_CONTEXT_LENGTH = '65536'  # Ollama's Claude Code page asks for 64k or more
-    OLLAMA_KV_CACHE_TYPE  = 'q8_0'   # about half the f16 KV cache memory, so 64k fits beside a ~17 GB model in 24 GB
+    OLLAMA_KV_CACHE_TYPE  = 'q8_0'   # about half the memory of the default f16 KV cache, "no noticeable impact" (FAQ)
+    OLLAMA_MAX_LOADED_MODELS = '1'   # default 3: a second model would otherwise squeeze in beside the first
 }
 foreach ($name in $vars.Keys) {
     [Environment]::SetEnvironmentVariable($name, $vars[$name], 'User')
