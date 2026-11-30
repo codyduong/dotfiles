@@ -37,7 +37,7 @@
   "display_index_preferences": {
     "0": "SAM78BB-5&e3797cd&0&UID4352",
     // dualup
-    "1": "GSM5BF4-5&e3797cd&0&UID4358",
+    "1": "GSM5BF4-5&e3797cd&0&UID4356",
     // tablet
     "2": "HAT2380-5&e3797cd&0&UID4353"
   },
@@ -83,7 +83,7 @@
       "workspaces": [
         {
           "name": "1",
-          "layout": "HorizontalStack",
+          "layout": "Rows",
           "layout_rules": {},
           "initial_workspace_rules": [
             {
