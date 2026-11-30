@@ -135,10 +135,11 @@ def test_use_on_a_terminal_applies_when_asked(
 ) -> None:
     applied: list[Context] = []
 
-    def fake_apply(ctx: Context, *, dry_run: bool = False) -> Exit:
+    def fake_apply(ctx: Context, mise: object, managers: object, *, dry_run: bool = False) -> Exit:
         applied.append(ctx)
         return Exit.OK
 
+    monkeypatch.setattr("ireru.apply.open_mise", lambda ctx: None)
     monkeypatch.setattr("ireru.apply.apply", fake_apply)
     typing(monkeypatch, "y")
     assert verbs.use(context(), ["krita"]) is Exit.OK

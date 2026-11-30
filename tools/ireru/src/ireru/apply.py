@@ -101,7 +101,7 @@ from .model import (
     unmanaged,
 )
 from .model import pending as model_pending
-from .native import NativeManager
+from .native import MANAGERS, NativeManager
 from .parse import parse_ref, ref_text
 
 Managers = Mapping[Kind, NativeManager]
@@ -752,7 +752,8 @@ def use(ctx: Context, refs: Sequence[str]) -> Exit:
         if still := sorted(_items(ctx.catalog, [ref]) & _items(ctx.catalog, parsed) - active.keys()):
             print(f"warning: {' '.join(still)} stays skipped by `{ref_text(ref)}` in skip; remove that entry to install it")
     if _interactive() and input("Apply now? [y/N] ").strip().lower() in ("y", "yes"):
-        return apply(replace(ctx, selection=new, seen=seen))
+        applied = replace(ctx, selection=new, seen=seen)
+        return apply(applied, open_mise(applied), MANAGERS)
     print("`ireru apply` installs it")
     return Exit.OK
 
