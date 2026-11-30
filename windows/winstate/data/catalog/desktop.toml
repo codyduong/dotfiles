@@ -18,7 +18,6 @@ description = "Daily desktop apps and utilities"
 "Microsoft.OneDrive" = { group = "desktop", policy = "self-updating", note = "bundled with Windows" }
 "Microsoft.PowerToys" = { group = "desktop" }
 "Microsoft.Sysinternals.ProcessExplorer" = { group = "desktop" }
-"PrivateInternetAccess.PrivateInternetAccess" = { group = "desktop", policy = "self-updating" }
 "Splashtop.SplashtopBusiness" = { group = "desktop", policy = "self-updating" }
 "SumatraPDF.SumatraPDF" = { group = "desktop" }
 "TheDocumentFoundation.LibreOffice" = { group = "desktop" }

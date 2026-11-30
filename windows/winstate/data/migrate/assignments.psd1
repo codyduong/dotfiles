@@ -91,7 +91,6 @@
         'TheDocumentFoundation.LibreOffice'           = @{ Group = 'desktop' }
         'SumatraPDF.SumatraPDF'                       = @{ Group = 'desktop' }
         'Splashtop.SplashtopBusiness'                 = @{ Group = 'desktop'; Policy = 'self-updating' }
-        'PrivateInternetAccess.PrivateInternetAccess' = @{ Group = 'desktop'; Policy = 'self-updating' }
         'Microsoft.OneDrive'                          = @{ Group = 'desktop'; Policy = 'self-updating'; Note = 'bundled with Windows' }
         'Microsoft.365Copilot'                        = @{ Group = 'desktop'; Policy = 'self-updating' }
         # browsers
