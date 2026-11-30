@@ -1,0 +1,175 @@
+# Converted from windows/winstate/data/catalog/dev.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
+# Hand-maintained from here: edit this file, not v1.
+
+description = "Languages, SDKs and build tooling"
+
+[actionlint]
+any = "mise:actionlint"
+
+[buf]
+any = "mise:buf"
+
+[bun]
+any = "mise:bun"
+
+[cargo-binstall]
+any = "mise:cargo-binstall"
+
+[cargo-chef]
+any = "mise:cargo:cargo-chef"
+
+[cargo-edit]
+any = "mise:cargo:cargo-edit"
+note = "cargo backend: the lock records the version only, not an artifact hash"
+
+[cargo-lambda]
+any = "mise:github:cargo-lambda/cargo-lambda"
+
+[cargo-wix]
+any = "mise:cargo:cargo-wix"
+
+[claude-code]
+any = "mise:claude"
+note = "replaces the irm | iex installer; disable Claude's built-in updater: mise owns the version"
+
+[cocogitto]
+any = "mise:cargo:cocogitto"
+
+[d2]
+any = "mise:d2"
+
+[diesel_cli]
+any = "mise:cargo:diesel_cli"
+note = "source build needs native database libraries"
+
+[dotnet-sdk]
+note = "weak lock: version only; set DOTNET_ROOT via mise"
+windows = { use = "mise:dotnet", version = ["8", "9"] }
+
+[emmylua_check]
+any = "mise:cargo:emmylua_check"
+
+[emmylua_formatter]
+any = "mise:cargo:emmylua_formatter"
+
+[flamegraph]
+any = "mise:cargo:flamegraph"
+
+[gitleaks]
+any = "mise:gitleaks"
+
+[go]
+any = { use = "mise:go", version = "1.26" }
+termux = "pkg:golang"
+
+[gofumpt]
+any = "mise:gofumpt"
+
+[golangci-lint]
+any = "mise:golangci-lint"
+
+[gopls]
+any = "mise:go:golang.org/x/tools/gopls"
+note = "replaces go install gopls"
+
+[grpcurl]
+any = "mise:grpcurl"
+
+[java]
+any = { use = "mise:java", version = ["temurin-17", "oracle-24"] }
+note = "oracle-24 replaces winget Oracle.JDK.24"
+
+[k6]
+any = "mise:k6"
+
+[msys2]
+note = "pacman targets from mingw.sh; reproducible only to \"current repo\""
+windows = "script:msys2"
+
+[msys2-base]
+note = "base for the msys2 script step; replaces the GitHub release installer in install.ps1; seed only; the msys2 script expects C:\\msys64"
+windows = { use = "mise:github:msys2/msys2-installer", asset_pattern = "msys2-base-x86_64-*.tar.xz" }
+
+[node]
+any = { use = "mise:node", version = "24" }
+note = "mise owns node (approved); NVM and winget Node are declared absent"
+termux = "pkg:nodejs-lts"
+
+[oasdiff]
+any = "mise:github:oasdiff/oasdiff"
+
+[oxipng]
+any = "mise:oxipng"
+
+[poetry]
+any = "mise:pipx:poetry"
+note = "replaces the curl | py poetry installer in install.ps1"
+
+[postgresql]
+windows = "winget:PostgreSQL.PostgreSQL.17"
+
+[protoc]
+any = "mise:protoc"
+
+[r]
+note = "conda candidate, unverified at runtime"
+windows = "winget:RProject.R"
+
+[rust]
+any = "mise:rust"
+note = "weak lock: version only, rustup downloads are not checksum-locked"
+
+[scc]
+any = "mise:aqua:boyter/scc"
+note = "replaces go install scc"
+
+[sea-orm-cli]
+any = "mise:cargo:sea-orm-cli"
+
+[sqlc]
+any = "mise:sqlc"
+
+[stylua]
+any = "mise:stylua"
+
+[tbls]
+any = "mise:tbls"
+
+[typst]
+any = "mise:typst"
+
+[typstyle]
+any = "mise:typstyle"
+
+[uv-python-default]
+note = "uv python install <v> --default; uv owns Python (approved)"
+windows = "script:uv-python-default"
+
+[vs-buildtools]
+windows = "winget:Microsoft.VisualStudio.2022.BuildTools"
+
+[windbg]
+windows = "winget:Microsoft.WinDbg"
+
+[windows-sdk]
+windows = "winget:Microsoft.WindowsSDK.10.0.28000"
+
+[wireshark]
+windows = "winget:WiresharkFoundation.Wireshark"
+
+[wix]
+note = "loses the WIX env var and MSBuild targets"
+windows = { use = "mise:github:wixtoolset/wix3", asset_pattern = "wix*-binaries.zip" }
+
+[yaak]
+windows = { use = "winget:Yaak.app", lock = "ignore" }
+
+[yaak-cli]
+any = "mise:npm:@yaakapp/cli"
+
+[yarn]
+any = "mise:yarn"
+note = "replaces npm install -g yarn in install.ps1; Windows behaviour of the yarn backend is unverified"
+
+[zig]
+any = "mise:zig"

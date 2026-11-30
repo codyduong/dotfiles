@@ -1,0 +1,48 @@
+# Converted from windows/winstate/data/catalog/desktop.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
+# Hand-maintained from here: edit this file, not v1.
+
+description = "Daily desktop apps and utilities"
+
+[autohotkey]
+note = "binaries are AutoHotkey64.exe; loses the .ahk association"
+windows = { use = "mise:github:AutoHotkey/AutoHotkey", asset_pattern = "AutoHotkey_*.zip" }
+
+[crystaldiskinfo]
+windows = { use = "mise:http:crystaldiskinfo", version = "9.9.5", url = "https://sourceforge.net/projects/crystaldiskinfo/files/{{ version }}/CrystalDiskInfo{{ version | replace(from='.', to='_') }}.zip/download", format = "zip" }
+
+[everything]
+note = "unsure: stays on winget until decided"
+windows = "winget:voidtools.Everything"
+
+[everything-powertoys]
+note = "replaces the GitHub zip copy in install.ps1; unsure: stays on winget until decided"
+windows = "winget:lin-ycv.EverythingPowerToys"
+
+[explorerpatcher]
+note = "Windows 11 build 22621+ only; install.ps1 gated it on the build number"
+windows = "winget:valinet.ExplorerPatcher"
+
+[komorebi]
+windows = "mise:aqua:LGUG2Z/komorebi"
+
+[libreoffice]
+windows = "winget:TheDocumentFoundation.LibreOffice"
+
+[m365-copilot]
+windows = { use = "winget:Microsoft.365Copilot", lock = "ignore" }
+
+[onedrive]
+note = "bundled with Windows"
+windows = { use = "winget:Microsoft.OneDrive", lock = "ignore" }
+
+[powertoys]
+windows = "winget:Microsoft.PowerToys"
+
+[process-explorer]
+windows = "winget:Microsoft.Sysinternals.ProcessExplorer"
+
+[splashtop]
+windows = { use = "winget:Splashtop.SplashtopBusiness", lock = "ignore" }
+
+[sumatrapdf]
+windows = { use = "mise:http:sumatrapdf", version = "3.6.1", url = "https://www.sumatrapdfreader.org/dl/rel/{{ version }}/SumatraPDF-{{ version }}-64.zip" }

@@ -1,0 +1,39 @@
+# Converted from windows/winstate/data/catalog/creative.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
+# Hand-maintained from here: edit this file, not v1.
+
+description = "Creative, media and streaming apps"
+
+[audacity]
+note = "4.x .7z contents not inspected"
+windows = { use = "mise:github:audacity/audacity", asset_pattern = "audacity-win-*-x86_64.7z" }
+
+[clip-studio-paint]
+windows = { use = "winget:Celsys.ClipStudioPaint", lock = "ignore" }
+
+[darktable]
+windows = "winget:darktable.darktable"
+
+[fusion]
+windows = { use = "winget:Autodesk.Fusion", lock = "ignore" }
+
+[handbrake]
+note = "needs the .NET Desktop Runtime 10 host package"
+windows = { use = "mise:github:HandBrake/HandBrake", asset_pattern = "HandBrake-*-x86_64-Win_GUI.zip" }
+
+[kdenlive]
+note = "unsure: stays on winget until decided"
+windows = "winget:KDE.Kdenlive"
+
+[keyviz]
+windows = "winget:mulaRahul.Keyviz"
+
+[krita]
+windows = { use = "mise:http:krita", version = "5.3.4.1", url = "https://download.kde.org/stable/krita/{{ version }}/krita-x64-{{ version }}.zip" }
+
+[obs]
+note = "loses the virtual camera: re-register per version"
+windows = { use = "mise:github:obsproject/obs-studio", asset_pattern = "OBS-Studio-*-Windows-x64.zip" }
+
+[obs-backgroundremoval]
+note = "unsure: stays on winget until decided"
+windows = "winget:RoyShilkrot.obs-backgroundremoval"

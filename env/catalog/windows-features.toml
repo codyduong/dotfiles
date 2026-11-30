@@ -1,0 +1,12 @@
+# Converted from windows/winstate/data/catalog/windows-features.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
+# Hand-maintained from here: edit this file, not v1.
+
+description = "Optional Windows features and system components"
+
+[wsl]
+note = "wsl --install -d <distro>; may need a reboot"
+windows = "script:wsl"
+
+[wsl-platform]
+note = "may need a reboot"
+windows = "winget:Microsoft.WSL"

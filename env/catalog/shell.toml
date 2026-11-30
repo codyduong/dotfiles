@@ -1,0 +1,83 @@
+# Converted from windows/winstate/data/catalog/shell.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
+# Hand-maintained from here: edit this file, not v1.
+
+description = "PowerShell profile, prompt, terminal, completions"
+
+[alias-tips]
+windows = { use = "psgallery:alias-tips", prerelease = true }
+
+[buildhelpers]
+note = "build dependency of the Terminal-Icons fork"
+windows = "psgallery:BuildHelpers"
+
+[completionpredictor]
+windows = "psgallery:CompletionPredictor"
+
+[git-aliases-plus]
+windows = "psgallery:git-aliases-plus"
+
+[meslo-font]
+note = "needs oh-my-posh on PATH right after its install, the ordering bug this engine exists to fix"
+windows = "script:meslo-font"
+
+[oh-my-posh]
+note = "raw exe has no themes dir: POSH_THEMES_PATH in bootstrap.ps1 must change"
+windows = "mise:oh-my-posh"
+
+[posh-git]
+windows = "psgallery:posh-git"
+
+[powerhtml]
+note = "build dependency of the Terminal-Icons fork"
+windows = "psgallery:PowerHTML"
+
+[powershellbuild]
+note = "build dependency of the Terminal-Icons fork"
+windows = "psgallery:PowerShellBuild"
+
+[powershellhumanizer]
+note = "build dependency of the Terminal-Icons fork"
+windows = "psgallery:PowerShellHumanizer"
+
+[psake]
+note = "build dependency of the Terminal-Icons fork"
+windows = "psgallery:psake"
+
+[psfzf]
+windows = { use = "psgallery:PSFzf", version = "2.5.22" }
+
+[psprofiler]
+windows = { use = "psgallery:PSProfiler", prerelease = true }
+
+[psreadline]
+note = "the prerelease intent is stale: the installed 2.4.0-beta0 is older than the in-box stable 2.4.5; review: stale"
+windows = { use = "psgallery:PSReadLine", prerelease = true }
+
+[psscriptanalyzer]
+note = "build dependency of the Terminal-Icons fork"
+windows = "psgallery:PSScriptAnalyzer"
+
+[pswindowsupdate]
+windows = "psgallery:PSWindowsUpdate"
+
+[terminal-icons]
+note = "redundant: the profile imports the fork built by the terminal-icons-fork script; review: stale"
+windows = "psgallery:Terminal-Icons"
+
+[terminal-icons-fork]
+note = "fork clone at a pinned commit plus psake build; replaces the inline block in install.ps1"
+windows = "script:terminal-icons-fork"
+
+[tmux]
+debian = "apt:tmux"
+termux = "pkg:tmux"
+
+[wezterm]
+windows = { use = "mise:github:wezterm/wezterm", asset_pattern = "WezTerm-windows-*.zip" }
+
+[windows-terminal]
+windows = { use = "winget:Microsoft.WindowsTerminal", lock = "ignore" }
+
+[zsh]
+debian = "apt:zsh"
+termux = "pkg:zsh"

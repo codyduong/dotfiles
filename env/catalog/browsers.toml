@@ -1,0 +1,20 @@
+# Converted from windows/winstate/data/catalog/browsers.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
+# Hand-maintained from here: edit this file, not v1.
+
+description = "Browsers"
+
+[chrome]
+windows = { use = "winget:Google.Chrome", lock = "ignore" }
+
+[chrome-canary]
+windows = { use = "winget:Google.Chrome.Canary", lock = "ignore" }
+
+[edge]
+note = "bundled with Windows"
+windows = { use = "winget:Microsoft.Edge", lock = "ignore" }
+
+[firefox-dev]
+windows = { use = "winget:Mozilla.Firefox.DeveloperEdition", lock = "ignore" }
+
+[firefox-esr]
+windows = { use = "winget:Mozilla.Firefox.ESR", lock = "ignore" }

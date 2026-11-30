@@ -1,0 +1,21 @@
+# Converted from windows/winstate/data/catalog/core.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
+# Hand-maintained from here: edit this file, not v1.
+
+description = "Needed by the engine and by every machine"
+
+[git]
+debian = "apt:git"
+termux = "pkg:git"
+windows = "winget:Git.Git"
+
+[gsudo]
+note = "interactive sudo for the human; the engine does not depend on it"
+windows = "mise:gsudo"
+
+[mise-shims-path]
+note = "likely redundant now (design.md)"
+windows = "script:mise-shims-path"
+
+[powershell]
+note = "engine host (pwsh 7)"
+windows = "winget:Microsoft.PowerShell"
