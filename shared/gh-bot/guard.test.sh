@@ -55,6 +55,18 @@ block	gh pr review 4 -R someone/repo $'--approve'
 block	gh issue comment 4 -R someone/repo --delete-last
 block	echo `date`\ngh pr merge 4
 block	gh pr review 4 -R x/y -b "use ls -a here" --comment
+block	gh issue create -R other/repo -t x & gh pr merge 5
+block	echo x & gh pr merge 5
+block	(gh pr merge 5)
+block	echo $(gh pr merge 5)
+block	{ gh pr merge 5; }
+block	if true; then gh pr merge 5; fi
+block	for i in 1; do gh pr merge 5; done
+block	! gh pr merge 5
+block-ps	1..3 | % { gh pr merge $_ }
+block-ps	if ($?) { gh pr merge 5 }
+allow	gh api repos/a/b --jq '.[] | select(.x)'
+allow	gh pr list 2>&1 | head
 allow	gh pr review 4 -R someone/repo -b "Looks good.\nThanks!" --comment
 allow	gh pr create \\\n  -R someone/repo -t x
 allow-ps	gh pr create `\n  -R someone/repo -t x

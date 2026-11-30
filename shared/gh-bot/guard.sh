@@ -92,11 +92,14 @@ segments=${cmd//&&/$'\n'}
 segments=${segments//||/$'\n'}
 segments=${segments//;/$'\n'}
 segments=${segments//|/$'\n'}
+# A single & (background) also ends a command; brackets, braces and backticks start one inside a subshell, command
+# substitution, group or PowerShell script block.
+segments=${segments//[\&\(\)\{\}\`]/$'\n'}
 
 while IFS= read -r seg; do
-  # Drop leading whitespace, PowerShell's call operator, env assignments and wrapper words to find the real first word.
+  # Drop leading whitespace, env assignments, wrapper words and shell keywords to find the real first word.
   seg="${seg#"${seg%%[![:space:]]*}"}"
-  while [[ $seg =~ ^(\&|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|command|exec|xargs|time|nohup|sudo)[[:space:]]+(.*)$ ]]; do
+  while [[ $seg =~ ^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|command|exec|xargs|time|nohup|sudo|then|do|else|\!)[[:space:]]+(.*)$ ]]; do
     seg=${BASH_REMATCH[2]}
   done
   [[ $seg =~ ^gh(\.exe)?([[:space:]]|$) ]] || continue
