@@ -166,10 +166,14 @@ def decide(pkg: Package, accepted: str | None, installed: Installed | None, mode
 
 
 def _enforce(target: str, installed: Installed | None, can_downgrade: bool) -> Request:
-    """Fail closed: pin over an installed package only when it is the target or proven older than it."""
+    """Fail closed: pin over an installed package only when it is the target or proven older than it. An install that
+    is the target spelled differently (`2.5.22.0` for `2.5.22`) asks for nothing: `satisfied` and mise's pin compare
+    exact strings, so pinning it would reinstall on every run."""
     have = installed.version if installed is not None else None
-    if installed is None or have == target or (have is not None and version_order(have, target) in (Order.OLDER, Order.SAME)):
+    if installed is None or have == target or (have is not None and version_order(have, target) is Order.OLDER):
         return Pinned(target, retry_unpinned=False)
+    if have is not None and version_order(have, target) is Order.SAME:
+        return Latest("installed")
     return Downgrade(target) if can_downgrade else Latest("ahead-of-lock")
 
 

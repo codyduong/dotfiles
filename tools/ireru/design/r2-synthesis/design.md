@@ -985,7 +985,8 @@ departs from the sections above, this section wins.
   and the missing-lock check, as the first change, so the probe reads with the mise it found. The dotfiles line is
   `deploy.summary`, `edited` and `blocked` targets included.
 - **Version order.** `locks.version_order` compares dotted numbers part by part, trailing zeros ignored (`1.0` is
-  `1.0.0`), as winget and NuGet do. Every other shape (a dpkg epoch or revision, an rpm release, a prerelease tag) is
+  `1.0.0`), as winget and NuGet do. An install that is the target spelled differently (`2.5.22.0` for `2.5.22`) is
+  `installed`, not pinned: mise's pin compares exact strings and would reinstall on every run. Every other shape (a dpkg epoch or revision, an rpm release, a prerelease tag) is
   unknown, so the policy never pins over it: `ahead-of-lock`. Production and the tests use this one order.
 - **Dependency graphs.** In a revision 2+ lock, mise 2026.11.14 records an `npm:` tool's graph (embedded aube) and a
   `pipx:` tool's graph (uv >= 0.12.10) in a sidecar dir beside the lock (`.mise/locks/<tool>/<version>/`), and `install

@@ -101,7 +101,9 @@ def test_named_cells() -> None:
     assert git("2.40.0", b) == Pinned("2.53.0", retry_unpinned=False)
     assert git("2.53.0", b) == Pinned("2.53.0", retry_unpinned=False)
     assert git("2.9.0", b, accepted="2.10.0") == Pinned("2.10.0", retry_unpinned=False)  # numbers, not strings
-    assert git("2.53", b) == Pinned("2.53.0", retry_unpinned=False)  # the same version
+    assert git("2.53", b) == Latest("installed")  # the same version, spelled differently: nothing to pin
+    assert git("2.5.22.0", b, accepted="2.5.22") == Latest("installed")
+    assert git("2.5.22.0", a, hand="2.5.22") == Latest("installed")
     assert git("2.40.0", a, lock=LockPolicy.STRICT) == Pinned("2.53.0", retry_unpinned=False)
     assert git("2.55.0", a, lock=LockPolicy.STRICT) == Latest("ahead-of-lock")
     assert git("2.55.0", b, lock=LockPolicy.IGNORE, hand="2.0.0") == Latest("ignored")
