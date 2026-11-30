@@ -1,11 +1,11 @@
 #!/bin/sh
 # stage0 for Debian/Ubuntu, Fedora, Arch, macOS and Termux. POSIX sh. Sketch: not run.
 #   curl -fsSL https://raw.githubusercontent.com/codyduong/dotfiles/main/bootstrap/stage0.sh | sh
-# Job: git, a pinned mise and a pinned uv, then hand over to <tool> (Python, run by uv). One case arm per OS; that is the
+# Job: git, a pinned mise and a pinned uv, then hand over to ireru (Python, run by uv). One case arm per OS; that is the
 # only per-OS code the whole system has outside the catalog.
 set -eu
 
-REPO="${REPO:-https://github.com/codyduong/dotfiles.git}"; REPO_DIR="${REPO_DIR:-$HOME/dotfiles}"; TOOL="${TOOL:-tool}"
+REPO="${REPO:-https://github.com/codyduong/dotfiles.git}"; REPO_DIR="${REPO_DIR:-$HOME/dotfiles}"; TOOL="${TOOL:-ireru}"
 
 # Termux first: it is not "linux" here (no sudo, no systemd, $PREFIX paths; mise reports os=android).
 if [ -n "${TERMUX_VERSION:-}" ] || [ -d /data/data/com.termux/files/usr ]; then OS=termux
@@ -31,7 +31,7 @@ case "$OS" in
 esac
 
 if [ -d "$REPO_DIR/.git" ]; then git -C "$REPO_DIR" pull --ff-only; else git clone "$REPO" "$REPO_DIR"; fi
-pin() { sed -n "s/^$1 *= *\"\([^\"]*\)\".*/\1/p" "$REPO_DIR/env/tool.toml" | head -n 1; }   # one regex; the only parsing stage0 does
+pin() { sed -n "s/^$1 *= *\"\([^\"]*\)\".*/\1/p" "$REPO_DIR/env/ireru.toml" | head -n 1; }   # one regex; the only parsing stage0 does
 
 if [ "$OS" = termux ]; then
   MISE="$(command -v mise)"; UV="uv"

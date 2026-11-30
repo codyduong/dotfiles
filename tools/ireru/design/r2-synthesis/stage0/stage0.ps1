@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
   stage0 for Windows 11. Runs on a fresh machine with only Windows PowerShell 5.1 + winget (App Installer). Sketch: not run.
-  Job: get git, a pinned mise and a pinned uv onto the machine, then hand over to <tool> (Python, run by uv).
+  Job: get git, a pinned mise and a pinned uv onto the machine, then hand over to ireru (Python, run by uv).
   It does not know a package list, a catalog, or a selection.
 
     irm https://raw.githubusercontent.com/codyduong/dotfiles/main/bootstrap/stage0.ps1 -OutFile $env:TEMP\stage0.ps1
@@ -13,7 +13,7 @@
 param(
     [string] $Repo    = 'https://github.com/codyduong/dotfiles.git',
     [string] $RepoDir = (Join-Path $HOME 'dotfiles'),
-    [string] $Tool    = 'tool'                      # placeholder for <tool>
+    [string] $Tool    = 'ireru'
 )
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -21,9 +21,9 @@ $ErrorActionPreference = 'Stop'
 function Sync-ProcessPath {   # winget never refreshes the running shell: rebuild Machine + User from the registry
     $env:Path = ([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';'
 }
-function Get-Pin([string] $Key) {   # one regex over env/tool.toml [bootstrap]; the only parsing stage0 does
-    $m = Select-String -Path (Join-Path $RepoDir 'env\tool.toml') -Pattern "^$Key\s*=\s*`"([^`"]+)`"" | Select-Object -First 1
-    if (-not $m) { throw "env/tool.toml has no [bootstrap] $Key pin" }
+function Get-Pin([string] $Key) {   # one regex over env/ireru.toml [bootstrap]; the only parsing stage0 does
+    $m = Select-String -Path (Join-Path $RepoDir 'env\ireru.toml') -Pattern "^$Key\s*=\s*`"([^`"]+)`"" | Select-Object -First 1
+    if (-not $m) { throw "env/ireru.toml has no [bootstrap] $Key pin" }
     $m.Matches[0].Groups[1].Value
 }
 
