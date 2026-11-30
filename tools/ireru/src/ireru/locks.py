@@ -99,13 +99,33 @@ def installed_on(
 ) -> dict[LockKey, Installed]:
     """What the probe saw, keyed like the lock. Probe rows are unscoped (`apt:git`, a bare psgallery name) and may
     differ in case where the manager ignores it; each lands on its desired package's scoped key."""
-    keys = {(pkg.kind, id_key(pkg.kind, pkg.id)): lock_key(pkg, host) for _, pkg in host_packages(desired)}
     out: dict[LockKey, Installed] = {}
     for found, version in rows:
-        key = keys.get((found.kind, id_key(found.kind, found.id)))
+        key = key_of(desired, host, found)
         if key is not None:
             out[key] = Installed(version, partial(order, found.kind, version))
     return out
+
+
+def key_of(desired: Desired, host: Host, found: Found) -> LockKey | None:
+    """The lock key of the desired package a probe row or an error line names; None when it names none."""
+    for _, pkg in host_packages(desired):
+        if pkg.kind == found.kind and id_key(pkg.kind, pkg.id) == id_key(found.kind, found.id):
+            return lock_key(pkg, host)
+    return None
+
+
+def satisfied(here: Installed | None, req: Request) -> bool:
+    """Does what is installed already answer the request? A withheld package asks for nothing."""
+    match req:
+        case Pinned(version) | Downgrade(version):
+            return here is not None and here.version == version
+        case Latest():
+            return here is not None
+        case Withheld():
+            return True
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 def decide(pkg: Package, accepted: str | None, installed: Installed | None, mode: LockMode) -> Request:
@@ -234,6 +254,18 @@ def record_first_seen(lock: HostLock, desired: Desired, host: Host, installed: M
         key: installed[key].version
         for _, pkg in host_packages(desired)
         if _records(pkg) and (key := lock_key(pkg, host)) in installed and key not in lock.accepted
+    }
+    return HostLock({**lock.accepted, **new})
+
+
+def accept_installed(lock: HostLock, desired: Desired, host: Host, installed: Mapping[LockKey, Installed], keys: Iterable[LockKey]) -> HostLock:
+    """`lock --accept` and `upgrade`: record what is installed for `keys`, replacing what the lock held. Ignored and
+    hand-pinned packages are never recorded."""
+    wanted = set(keys)
+    new = {
+        key: installed[key].version
+        for _, pkg in host_packages(desired)
+        if _records(pkg) and (key := lock_key(pkg, host)) in wanted and key in installed
     }
     return HostLock({**lock.accepted, **new})
 

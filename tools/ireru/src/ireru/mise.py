@@ -1,17 +1,26 @@
 """Every invocation of mise: the whole mise CLI contract, as compile.py is the whole config contract.
 
-The surface: `install --locked`, `ls --missing --json`, `lock` (run in the universe dir), `bootstrap packages
-status|apply|upgrade`, `exec`, `--version`, `self-update`. The packages commands are the youngest surface, so they
-stay in one class with a native executor per manager as the fallback. Results are parsed into the types below; no
-JSON dict leaves this module.
+The surface: `install --locked`, `ls --global --json`, `lock` (run in the universe dir), `bootstrap packages
+status|apply|upgrade`, `exec`, `--version`, `self-update`. Call shapes, JSON fields and exit codes are the ones
+design/spikes.md measured on mise 2026.11.14. Every call runs from a neutral cwd, so no project config shadows the
+global one (S5), and names its config dir, so the dir ireru writes is the dir mise reads. Results are parsed into the
+types below; no JSON dict leaves this module.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import json
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
+
+from .kinds import Kind, PluginKind
+from .model import Found, PkgId
 
 PkgStateName = Literal[
     "installed", "missing", "version_mismatch", "needs_repair", "absent", "unexpectedly_installed", "skipped", "error"
@@ -23,11 +32,45 @@ class MiseError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class Ran:
+    code: int
+    out: str  # stdout when captured, else ""
+    err: str  # stderr: always captured, and echoed as it arrives
+
+
+# argv, cwd, env, capture stdout. The one seam to the process: tests replace it with a fake mise.
+Runner = Callable[[Sequence[str], Path, Mapping[str, str], bool], Ran]
+
+
+def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture: bool) -> Ran:
+    """Captured: stdout is parsed, stderr is echoed after. Streamed: stdout goes to the user, stderr is echoed line by
+    line and kept, because mise names a failed package only there (S8)."""
+    if capture:
+        done = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        sys.stderr.write(done.stderr)
+        return Ran(done.returncode, done.stdout, done.stderr)
+    lines: list[str] = []
+    with subprocess.Popen(argv, cwd=cwd, env=env, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as p:
+        assert p.stderr is not None  # stderr=PIPE
+        for line in p.stderr:
+            sys.stderr.write(line)
+            lines.append(line)
+    return Ran(p.returncode, "", "".join(lines))
+
+
+@dataclass(frozen=True, slots=True)
 class PkgState:
-    key: str  # "winget:Git.Git": manager prefix + package, as declared
+    found: Found  # manager and package as mise reports them; locks.installed_on keys them
     state: PkgStateName
-    installed: str | None
-    available: bool  # False: the manager does not exist on this host (reported `skipped`)
+    installed: str | None  # `installed_version` verbatim: the string a pin must equal (S7)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolRow:
+    key: str  # the config key as written: "ripgrep", "github:wezterm/wezterm"
+    version: str
+    installed: bool
+    source: Path | None  # the config file that requested it
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,53 +80,130 @@ class LockChange:
     new: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class Applied:
+    code: int
+    failed: tuple[Found, ...]  # packages mise named as failed; empty when it named none
+
+
+Bump = tuple[str, ...] | Literal["all"] | None
+
+# "mise ERROR winget install jqlang.jq failed with exit code: 0x8a150017" [S:winget.rs:188-189]
+_FAILED = re.compile(r"\b([a-z][a-z0-9-]*) install (\S+) failed with ", re.MULTILINE)
+
+
+def config_dir(home: Path, environ: Mapping[str, str]) -> Path:
+    """Where mise reads global config: $MISE_CONFIG_DIR, else $XDG_CONFIG_HOME/mise, else ~/.config/mise
+    [S:crates/mise-util/src/env.rs:88-144]."""
+    if "MISE_CONFIG_DIR" in environ:
+        return Path(environ["MISE_CONFIG_DIR"])
+    return Path(environ.get("XDG_CONFIG_HOME") or home / ".config") / "mise"
+
+
+def exe_path(home: Path, environ: Mapping[str, str], *, termux: bool) -> Path:
+    """The mise stage0 installed: ~/.local/bin, or Termux's `pkg` one. $IRERU_MISE names another, as $IRERU_HOME names
+    another checkout."""
+    if "IRERU_MISE" in environ:
+        return Path(environ["IRERU_MISE"])
+    if termux:
+        return Path(environ["PREFIX"]) / "bin" / "mise"
+    return home / ".local" / "bin" / ("mise.exe" if sys.platform == "win32" else "mise")
+
+
+def _kind(manager: str) -> Kind | PluginKind:
+    try:
+        return Kind(manager)
+    except ValueError:
+        return PluginKind(manager)
+
+
 class Mise:
-    def __init__(self, exe: Path, config_dir: Path, env: Mapping[str, str]) -> None:
-        """`exe` is an absolute path, never looked up on PATH: an older mise may come first there."""
-        self.exe, self.config_dir, self.env = exe, config_dir, env
+    def __init__(self, exe: Path, config_dir: Path, cwd: Path, run: Runner = run_process) -> None:
+        """`exe` is an absolute path, never looked up on PATH: an older mise may come first there. `cwd` is neutral:
+        no mise config sits in it or above it."""
+        self.exe, self.config_dir, self.cwd, self._run = exe, config_dir, cwd, run
+
+    def staged(self, config_dir: Path) -> Mise:
+        """The same mise reading another config dir. Dry runs and probes stage their config there."""
+        return Mise(self.exe, config_dir, self.cwd, self._run)
+
+    def _call(self, args: Sequence[str], *, capture: bool, cwd: Path | None = None, env: Mapping[str, str] = {}) -> Ran:
+        full = {**os.environ, "MISE_CONFIG_DIR": str(self.config_dir), **env}
+        return self._run([str(self.exe), *args], cwd or self.cwd, full, capture)
+
+    def _json(self, args: Sequence[str], *, cwd: Path | None = None, env: Mapping[str, str] = {}) -> Any:  # Any: parsed here
+        ran = self._call(args, capture=True, cwd=cwd, env=env)
+        if ran.code != 0:
+            raise MiseError(f"`mise {' '.join(args)}` exited {ran.code}")
+        return json.loads(ran.out)
 
     def version(self) -> str:
-        raise NotImplementedError("`mise --version` -> '2026.11.12 windows-x64 (...)' -> first token")
+        """`mise --version` prints '2026.11.14 windows-x64 (2026-11-24)'."""
+        ran = self._call(["--version"], capture=True)
+        if ran.code != 0:
+            raise MiseError(f"`mise --version` exited {ran.code}")
+        return ran.out.split()[0]
+
+    def self_update(self, version: str) -> int:
+        """Refused where a package manager installed mise; the caller reports it."""
+        return self._call(["self-update", version, "--yes"], capture=False).code
 
     # ---- tools: the stable core ------------------------------------------------------------------
 
     def install_locked(self, *, dry_run: bool = False) -> int:
-        raise NotImplementedError("env MISE_LOCKED=1; `mise install --locked` (+ `--dry-run-code`: exit 1 = would install)")
+        """Exit 1 when any tool failed; the others are installed anyway (S3). Plain `mise install` would prune the
+        deployed superset lock (S3), so it is never run."""
+        args = ["install", "--locked", *(["--dry-run"] if dry_run else [])]
+        return self._call(args, capture=False, env={"MISE_LOCKED": "1"}).code
 
-    def tools_missing(self) -> tuple[str, ...]:
-        raise NotImplementedError("`mise ls --missing --json` -> tool names")
+    def ls_global(self, *, missing: bool = False) -> tuple[ToolRow, ...]:
+        """`{key: [{version, installed, source: {type, path}}]}`; `{}` when empty, exit 0 either way (S5)."""
+        raw = self._json(["ls", "--global", "--json", *(["--missing"] if missing else [])])
+        return tuple(
+            ToolRow(key, str(row["version"]), bool(row["installed"]), Path(row["source"]["path"]) if row.get("source") else None)
+            for key, rows in raw.items()
+            for row in rows
+        )
 
-    def lock_universe(self, universe_dir: Path, tracked_lock: Path, platforms: Sequence[str], *, bump: Sequence[str] | None = None) -> tuple[LockChange, ...]:
-        """Refresh the ONE tracked lock for every OS family.
+    def lock(self, universe_dir: Path, platforms: Sequence[str], *, bump: Bump = None, dry_run: bool = False) -> tuple[LockChange, ...]:
+        """Project scope in the universe dir, trusted for this process only (S2). `[]` when no version changed."""
+        args = ["lock", "--platform", ",".join(platforms), "--json"]
+        if bump is not None:
+            args.append("--bump")
+        if dry_run:
+            args.append("--dry-run")
+        if isinstance(bump, tuple):
+            args.extend(bump)
+        raw = self._json(args, cwd=universe_dir, env={"MISE_TRUSTED_CONFIG_PATHS": str(universe_dir)})
+        return tuple(LockChange(c["name"], tuple(c["old_versions"]), tuple(c["new_versions"])) for c in raw)
 
-        copy tracked_lock -> universe_dir/mise.lock (keeps existing versions: `mise lock` preserves matching entries)
-        run in cwd=universe_dir with MISE_TRUSTED_CONFIG_PATHS=universe_dir:
-            mise lock --platform <platforms>  [--bump <tools..>]  --json
-        copy universe_dir/mise.lock back -> tracked_lock (atomic). Writes into the checkout, never a deployed copy.
-        """
-        raise NotImplementedError
-
-    def bump_preview(self, universe_dir: Path) -> tuple[LockChange, ...]:
-        raise NotImplementedError("`mise lock --bump --dry-run --json` in the universe dir: the upgrade candidates")
-
-    def lock_check(self, universe_dir: Path) -> tuple[str, ...]:
-        raise NotImplementedError("`mise lock --check --json`: CI gate; problems per tool/platform")
+    def lock_check(self, universe_dir: Path) -> int:
+        """The CI gate. It cannot catch a `github:`/`http:` tool locked for the wrong OS (S1); parse_catalog does."""
+        return self._call(["lock", "--check"], capture=False, cwd=universe_dir, env={"MISE_TRUSTED_CONFIG_PATHS": str(universe_dir)}).code
 
     # ---- host packages: the young surface, kept behind this one class ---------------------------
 
-    def packages_status(self) -> tuple[PkgState, ...]:  # unscoped keys: locks.installed_on maps them
-        raise NotImplementedError("`mise bootstrap packages status --json` -> {manager: {available, packages: [...]}}")
+    def packages_status(self) -> tuple[PkgState, ...]:
+        """`{manager: {available, packages: [{package, requested_version, desired_state, state, installed_version}]}}`."""
+        raw = self._json(["bootstrap", "packages", "status", "--json"])
+        return tuple(
+            PkgState(Found(_kind(manager), PkgId(p["package"])), p["state"], p["installed_version"] or None)
+            for manager, body in raw.items()
+            for p in body["packages"]
+        )
 
-    def packages_apply(self, *, dry_run: bool = False) -> int:
-        raise NotImplementedError("`mise bootstrap packages apply --yes [--dry-run]`")
+    def packages_apply(self, *, dry_run: bool = False) -> Applied:
+        """winget stops its batch at the first failed package (S8), and only mise's error line names it."""
+        ran = self._call(["bootstrap", "packages", "apply", "--yes", *(["--dry-run"] if dry_run else [])], capture=False)
+        failed = tuple(Found(_kind(m), PkgId(p)) for m, p in _FAILED.findall(ran.err)) if ran.code else ()
+        return Applied(ran.code, failed)
 
     def packages_upgrade(self, keys: Sequence[str], *, dry_run: bool = False) -> int:
-        raise NotImplementedError("`mise bootstrap packages upgrade --yes [manager:package..]`")
+        """No keys: every configured package that is installed."""
+        return self._call(["bootstrap", "packages", "upgrade", "--yes", *(["--dry-run"] if dry_run else []), *keys], capture=False).code
 
     # ---- misc -----------------------------------------------------------------------------------
 
     def exec(self, argv: Sequence[str]) -> int:
-        raise NotImplementedError("`mise exec -- <argv>`: scripts see mise tools on PATH")
-
-    def self_update(self, version: str) -> None:
-        raise NotImplementedError("`mise self-update <version> --yes`; refused on package-manager installs: report only")
+        """Scripts see mise tools on PATH. Nothing installs here: `apply`'s tools phase does that, `--locked`."""
+        return self._call(["exec", "--", *argv], capture=False, env={"MISE_LOCKED": "1", "MISE_EXEC_AUTO_INSTALL": "0"}).code

@@ -257,15 +257,15 @@ def write_host_lock(path: Path, lock: HostLock, catalog: Catalog) -> None:
     write_atomic(path, dumps(doc, header=_HOST_LOCK_HEADER))
 
 
-def write_atomic(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str | bytes) -> None:
     """Temp file in the same directory, then os.replace: a crash leaves the old file or the new one, never half.
-    The file keeps its mode; a new one gets 0644."""
+    Text is written as UTF-8 with its own line ends; bytes as they are. The file keeps its mode; a new one gets 0644."""
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("utf-8") if isinstance(text, str) else text)
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, mode)
@@ -298,3 +298,9 @@ def write_selection(path: Path, sel: Selection) -> None:
 def write_seen(path: Path, seen: Seen) -> None:
     header = "Offer history, written by `ireru init`, `ireru offer` and `ireru skip`. Machine-local, never tracked."
     write_atomic(path, dumps({(): {"offered": sorted(seen.offered)}}, header=header))
+
+
+def tracked_changes(repo: Path) -> tuple[str, ...]:
+    """`git status --porcelain env/`: the tracked files a verb changed, for the user to review and commit."""
+    out = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--", "env/"], capture_output=True, text=True, check=True)
+    return tuple(out.stdout.splitlines())

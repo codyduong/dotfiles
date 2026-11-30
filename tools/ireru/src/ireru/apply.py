@@ -8,18 +8,33 @@ Every step converges on its own, so rerunning after a crash repairs.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import platform
 import secrets
 import sys
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
+from typing import Literal, assert_never
 
-from .compile import fragment
-from .host import Family, Host, host_from
+from .compile import (
+    FRAGMENT,
+    LOCK,
+    Compiled,
+    compile_machine,
+    compile_universe,
+    fragment,
+    render_machine,
+    render_universe,
+    selection_label,
+)
+from .deploy import deploy
+from .host import Family, Host, host_from, universe_hosts
 from .identity import MachineCode, derive
+from .kinds import Kind, PluginKind, Route
 from .loader import (
     IreruConfig,
     load_catalog,
@@ -32,10 +47,54 @@ from .loader import (
     repo_root,
     selection_path,
     state_dir,
+    tracked_changes,
+    write_atomic,
+    write_host_lock,
     write_machine_code,
 )
-from .locks import HostLock
-from .model import Catalog, LockMode, Seen, Selection
+from .locks import (
+    Downgrade,
+    HostLock,
+    Installed,
+    Latest,
+    LockKey,
+    Order,
+    Pinned,
+    Request,
+    Shortfall,
+    Withheld,
+    accept_installed,
+    installed_on,
+    key_of,
+    lock_key,
+    probe_before_pin,
+    record_first_seen,
+    requests_for,
+    satisfied,
+    unoffered_policies,
+)
+from .mise import LockChange, Mise, exe_path
+from .mise import config_dir as mise_config_dir
+from .model import (
+    Catalog,
+    Desired,
+    Found,
+    ItemId,
+    LockMode,
+    LockPolicy,
+    Package,
+    PkgId,
+    Seen,
+    Selection,
+    Tool,
+    host_packages,
+    pending,
+    resolve,
+    unmanaged,
+)
+from .native import NativeManager
+
+Managers = Mapping[Kind, NativeManager]
 
 
 class Exit(IntEnum):
@@ -48,6 +107,7 @@ class Exit(IntEnum):
 @dataclass(frozen=True, slots=True)
 class Context:
     repo: Path  # the checkout
+    home: Path
     env_dir: Path  # repo/env: the user's files
     state_dir: Path  # ~/.config/ireru: machine.toml, selection.toml, seen.toml, deployed.json
     code: MachineCode | None  # None before `init`
@@ -86,6 +146,7 @@ def load_context(*, mode_override: LockMode | None = None, read_code: bool = Tru
     selection, warnings = load_selection(selection_path(env_dir, sdir, code), code, catalog)
     return Context(
         repo=repo,
+        home=home,
         env_dir=env_dir,
         state_dir=sdir,
         code=code,
@@ -116,32 +177,495 @@ def compile_text(ctx: Context, host: Host | None = None) -> str:
     )
 
 
-def apply(ctx: Context, *, dry_run: bool = False) -> Exit:
-    """Converge this machine on its compiled fragment. Not built yet."""
-    raise NotImplementedError
+def open_mise(ctx: Context) -> Mise:
+    """The mise stage0 installed, reading the global config dir, run from ~/.cache/ireru, where no project config is."""
+    cwd = ctx.home / ".cache" / "ireru"
+    cwd.mkdir(parents=True, exist_ok=True)
+    termux = ctx.host.family is Family.TERMUX
+    return Mise(exe_path(ctx.home, os.environ, termux=termux), mise_config_dir(ctx.home, os.environ), cwd)
+
+
+REBOOT = 3010  # a script's `run` exit code: done, but a reboot finishes it
+
+
+@dataclass(frozen=True, slots=True)
+class _Plan:
+    """One render of the machine fragment, and the requests behind it."""
+
+    requests: Mapping[LockKey, Request]
+    shortfalls: Mapping[LockKey, Shortfall]
+    compiled: Compiled
+    text: str
+
+
+def _plan(
+    ctx: Context, desired: Desired, lock: HostLock, installed: Mapping[LockKey, Installed], failed: Collection[LockKey] = ()
+) -> _Plan:
+    """`failed` holds the keys whose pinned version would not install: each is asked for again under its `unoffered`
+    policy. `status` renders with no failures, so a clean apply leaves exactly the text `status` expects."""
+    requests = requests_for(desired, ctx.host, lock, installed, ctx.mode, ctx.cfg.unoffered)
+    policies = unoffered_policies(desired, ctx.host, ctx.cfg.unoffered)
+    requests, short = probe_before_pin(requests, installed, lambda key, _: key not in failed, policies)
+    compiled = compile_machine(desired, ctx.host, requests, ctx.cfg.plugins)
+    text = render_machine(compiled, min_mise=ctx.cfg.mise, selection_label=selection_label(ctx.selection))
+    return _Plan(requests, short, compiled, text)
+
+
+def _unordered(kind: Kind | PluginKind, a: str, b: str) -> Order:
+    """No manager's version order is built yet, so an installed version that is not the target is `ahead-of-lock`."""
+    return Order.UNKNOWN
+
+
+def _probe(ctx: Context, mise: Mise, managers: Managers, desired: Desired) -> dict[LockKey, Installed]:
+    """What is installed of this machine's host packages, whatever the deployed fragment says. mise reports only the
+    packages its config names, so the probe stages a fragment that names each one at `latest`."""
+    latest: dict[LockKey, Request] = {lock_key(pkg, ctx.host): Latest("no-entry") for _, pkg in host_packages(desired)}
+    probe = compile_machine(desired, ctx.host, latest, ctx.cfg.plugins)
+    rows = _native_rows(desired, managers)
+    if probe.packages:
+        with tempfile.TemporaryDirectory(prefix="ireru-probe-") as tmp:
+            write_atomic(Path(tmp) / FRAGMENT, render_machine(probe, min_mise=ctx.cfg.mise, selection_label="probe"))
+            rows += [(s.found, s.installed) for s in mise.staged(Path(tmp)).packages_status() if s.installed]
+    return installed_on(desired, ctx.host, rows, _unordered)
+
+
+def _native_rows(desired: Desired, managers: Managers) -> list[tuple[Found, str]]:
+    """A manager that is not available yet (pwsh before the host phase installs it) reports nothing installed."""
+    kinds = sorted({p.kind for _, p in host_packages(desired) if isinstance(p.kind, Kind) and p.info.route is Route.NATIVE})
+    return [
+        (Found(kind, PkgId(name)), version)
+        for kind in kinds
+        if managers[kind].available()
+        for name, version in managers[kind].installed().items()
+    ]
+
+
+@contextlib.contextmanager
+def _target(mise: Mise, dry_run: bool) -> Iterator[Mise]:
+    """The mise that apply writes for: the real config dir, or for a dry run a scratch dir that is thrown away."""
+    if not dry_run:
+        yield mise
+        return
+    with tempfile.TemporaryDirectory(prefix="ireru-dry-run-") as tmp:
+        yield mise.staged(Path(tmp))
+
+
+def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False) -> Exit:
+    """Converge this machine on its compiled fragment, in the order the module docstring gives."""
+    desired = resolve(ctx.catalog, ctx.selection, ctx.host)
+    problems: list[str] = []
+    _mise_version(ctx, mise, problems, dry_run=dry_run)
+    installed = _probe(ctx, mise, managers, desired)
+    plan = _plan(ctx, desired, ctx.lock, installed)
+    _print_plan(ctx, plan, dry_run=dry_run)
+    tracked_lock = ctx.env_dir / "mise.lock"
+    if plan.compiled.tools and not tracked_lock.exists():
+        print("error: env/mise.lock is missing: run `ireru lock` first", file=sys.stderr)
+        return Exit.ERROR
+    with _target(mise, dry_run) as target:
+        if tracked_lock.exists():
+            write_atomic(target.config_dir / LOCK, tracked_lock.read_bytes())
+        plan = _host_packages(ctx, target, desired, installed, plan, problems, dry_run=dry_run)
+        refresh_env()
+        _native(ctx, managers, desired, installed, problems, dry_run=dry_run)
+        if plan.compiled.tools:
+            print("tools: mise install --locked" + (" --dry-run" if dry_run else ""))
+            if (code := target.install_locked(dry_run=dry_run)) != 0:
+                problems.append(f"tools: `mise install --locked` exited {code}")
+    if plan.compiled.deploy:
+        report = deploy(plan.compiled.deploy, ctx.repo, ctx.home, ctx.state_dir / "deployed.json", dry_run=dry_run)
+        print(f"dotfiles: {report.linked} linked, {report.copied} copied, {report.unchanged} unchanged")
+        for path in report.edited_here:
+            print(f"dotfiles: kept {path}: edited on this machine (copy it into the checkout to keep it)")
+    _scripts(ctx, mise, plan.compiled.scripts, problems, run=not dry_run)
+    if dry_run:
+        if seen := _first_sightings(ctx, desired, installed):
+            print(f"host.lock: would record first sightings of what is installed now: {seen}")
+    else:
+        _finish(ctx, mise, managers, desired)
+    return _verdict(plan, problems)
+
+
+def _mise_version(ctx: Context, mise: Mise, problems: list[str], *, dry_run: bool) -> None:
+    """`[bootstrap] mise` is exact everywhere but Termux, where `pkg` owns mise and the pin is a floor (min_version)."""
+    have = mise.version()
+    if have == ctx.cfg.mise or ctx.host.family is Family.TERMUX:
+        return
+    if dry_run:
+        print(f"mise: would self-update {have} -> {ctx.cfg.mise}")
+    elif mise.self_update(ctx.cfg.mise) != 0:
+        problems.append(f"mise: `mise self-update {ctx.cfg.mise}` failed on mise {have}; stage0 installs the pinned mise")
+
+
+def _machine_name(ctx: Context) -> str:
+    return f"{ctx.code or 'a machine without `ireru init`'} ({ctx.host.family}), host-lock mode {ctx.mode}"
+
+
+def _print_plan(ctx: Context, plan: _Plan, *, dry_run: bool) -> None:
+    c = plan.compiled
+    pinned = sum(1 for v in c.packages.values() if v != "latest")
+    print(f"Plan for {_machine_name(ctx)}" + (", dry run:" if dry_run else ":"))
+    for label, count in (
+        ("mise tools", f"{len(c.tools)}"),
+        ("host packages", f"{len(c.packages)} ({pinned} pinned)"),
+        ("native", f"{len(c.native)}"),
+        ("dotfiles", f"{len(c.deploy)} roots"),
+        ("scripts", f"{len(c.scripts)}"),
+    ):
+        print(f"  {label:<15}{count}")
+
+
+def _host_packages(
+    ctx: Context,
+    mise: Mise,
+    desired: Desired,
+    installed: Mapping[LockKey, Installed],
+    plan: _Plan,
+    problems: list[str],
+    *,
+    dry_run: bool,
+) -> _Plan:
+    """winget stops its batch at the first pin it cannot install (S8), and mise's error line names it. That key is
+    asked for again under its `unoffered` policy (latest: `degraded` or `unsatisfiable`; skip: withheld) and the batch
+    reruns. Every round adds a key to `failed` or stops, so the loop ends within one round per pin."""
+    failed: set[LockKey] = set()
+    while True:
+        write_atomic(mise.config_dir / FRAGMENT, plan.text)
+        if not plan.compiled.packages:
+            break
+        print("host packages: mise bootstrap packages apply" + (" --dry-run" if dry_run else ""))
+        applied = mise.packages_apply(dry_run=dry_run)
+        if applied.code == 0:
+            break
+        pins = {k for k, r in plan.requests.items() if isinstance(r, (Pinned, Downgrade))}
+        newly = {key for f in applied.failed if (key := key_of(desired, ctx.host, f)) in pins} - failed
+        if not newly:
+            problems.append(f"host packages: `mise bootstrap packages apply` exited {applied.code}")
+            break
+        print(f"host packages: the pinned version of {', '.join(sorted(newly))} did not install; asking again")
+        failed |= newly
+        plan = _plan(ctx, desired, ctx.lock, installed, failed)
+    for key, shortfall in sorted(plan.shortfalls.items()):
+        print(f"host packages: {key} {shortfall.value}: its accepted version is gone from the source; latest instead")
+    for key, req in sorted(plan.requests.items()):
+        if isinstance(req, Withheld):
+            print(
+                f"warning: {key} is held to {req.gone}, which its source no longer offers: nothing installed. "
+                "Fix env/host.lock with `ireru upgrade` or `ireru lock --accept`",
+                file=sys.stderr,
+            )
+    return plan
+
+
+def _native(
+    ctx: Context,
+    managers: Managers,
+    desired: Desired,
+    installed: Mapping[LockKey, Installed],
+    problems: list[str],
+    *,
+    dry_run: bool,
+) -> None:
+    """Probed again here: the host phase may have just installed the manager (pwsh)."""
+    here = {**installed, **installed_on(desired, ctx.host, _native_rows(desired, managers), _unordered)}
+    for req in _plan(ctx, desired, ctx.lock, here).compiled.native:
+        name = f"{req.kind}:{req.id}"
+        key = key_of(desired, ctx.host, Found(req.kind, PkgId(req.id)))
+        if key is not None and satisfied(here.get(key), req.request):
+            continue
+        manager = managers[req.kind]
+        if not manager.available():
+            problems.append(f"native: {name}: {req.kind} is not available on this machine")
+        elif dry_run:
+            print(f"native: would install {name} ({_request_label(req.request)})")
+        else:
+            outcome = manager.apply(req)
+            print(f"native: {name} {outcome.installed or 'not installed'}: {outcome.detail}")
+            if not outcome.ok:
+                problems.append(f"native: {name}: {outcome.detail}")
+
+
+def _request_label(req: Request) -> str:
+    match req:
+        case Pinned(version) | Downgrade(version):
+            return version
+        case Latest():
+            return "latest"
+        case Withheld(gone):
+            return f"withheld: {gone} is gone"
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
+def _script_argv(ctx: Context, sid: str, stem: Literal["test", "run"]) -> list[str]:
+    """env/scripts/<id>/{test,run}: `.ps1` on Windows, run by pwsh; `.sh` elsewhere."""
+    if ctx.host.family is Family.WINDOWS:
+        return ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(ctx.env_dir / "scripts" / sid / f"{stem}.ps1")]
+    return ["sh", str(ctx.env_dir / "scripts" / sid / f"{stem}.sh")]
+
+
+def _test(ctx: Context, mise: Mise, sid: str) -> bool:
+    """A script's `test` exits 0 when it is satisfied, and changes nothing (the contract)."""
+    refresh_env()  # an earlier script may have changed PATH
+    return mise.exec(_script_argv(ctx, sid, "test")) == 0
+
+
+def _scripts(ctx: Context, mise: Mise, scripts: Sequence[str], problems: list[str], *, run: bool) -> None:
+    """In catalog order: `test`, then `run` and `test` again unless `run` exits 3010 (reboot needed). ireru never
+    elevates: a script that needs admin elevates itself."""
+    for sid in scripts:
+        if _test(ctx, mise, sid):
+            print(f"script {sid}: satisfied")
+            continue
+        if not run:
+            print(f"script {sid}: would run")
+            continue
+        code = mise.exec(_script_argv(ctx, sid, "run"))
+        if code == REBOOT:
+            print(f"script {sid}: done; reboot to finish")
+        elif code != 0:
+            problems.append(f"script {sid}: run exited {code}")
+        elif mise.exec(_script_argv(ctx, sid, "test")) != 0:
+            problems.append(f"script {sid}: ran, but its test still fails")
+        else:
+            print(f"script {sid}: done")
+
+
+def _first_sightings(ctx: Context, desired: Desired, installed: Mapping[LockKey, Installed]) -> str:
+    seen = record_first_seen(ctx.lock, desired, ctx.host, installed).accepted
+    return ", ".join(f"{key} {seen[key]}" for key in sorted(seen.keys() - ctx.lock.accepted.keys()))
+
+
+def _finish(ctx: Context, mise: Mise, managers: Managers, desired: Desired) -> None:
+    """Record first sightings, then leave the fragment `status` compiles from what is now installed. That render knows
+    no failed pins: a withheld package is asked for again next run, and `status` shows it missing until the lock is
+    fixed."""
+    after = _probe(ctx, mise, managers, desired)
+    lock = record_first_seen(ctx.lock, desired, ctx.host, after)
+    if seen := _first_sightings(ctx, desired, after):
+        write_host_lock(ctx.env_dir / "host.lock", lock, ctx.catalog)
+        print(f"host.lock: recorded first sightings: {seen}")
+    write_atomic(mise.config_dir / FRAGMENT, _plan(ctx, desired, lock, after).text)
+    _print_tracked(ctx)
+
+
+def _print_tracked(ctx: Context) -> None:
+    if changes := tracked_changes(ctx.repo):
+        print("Tracked files changed (review, then commit; ireru never commits):")
+        for line in changes:
+            print(f"  {line}")
+
+
+def _verdict(plan: _Plan, problems: Sequence[str]) -> Exit:
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    if problems:
+        return Exit.ERROR
+    return Exit.DEGRADED if plan.shortfalls else Exit.OK
 
 
 def refresh_env() -> None:
-    """Windows only: rebuild this process's PATH from the registry after an installer changed it. Not built yet."""
-    if sys.platform != "win32":
-        return
-    raise NotImplementedError
+    """Windows only: rebuild this process's PATH from the registry (Machine, then User), so a program an installer
+    just put on PATH is found by the next phase without a second run."""
+    if sys.platform == "win32":
+        import winreg
+
+        parts: list[str] = []
+        for root, sub in (
+            (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+            (winreg.HKEY_CURRENT_USER, "Environment"),
+        ):
+            try:
+                with winreg.OpenKey(root, sub) as key:
+                    value, _ = winreg.QueryValueEx(key, "Path")
+            except FileNotFoundError:  # no User Path yet
+                continue
+            parts.append(winreg.ExpandEnvironmentStrings(str(value)))
+        os.environ["PATH"] = ";".join(p for p in parts if p)
 
 
-def status(ctx: Context) -> Exit:
-    """Read-only; exit 2 when something is missing, new, stale or (mode exact) differs. Not built yet."""
-    raise NotImplementedError
+def status(ctx: Context, mise: Mise, managers: Managers) -> Exit:
+    """Read-only; exit 2 when something is missing, stale, unrecorded, new or (mode exact) differs. Hand installs and
+    config.toml overrides are flagged but leave the exit alone: they may be deliberate. Only `apply` learns that a
+    pinned version is gone (by trying), so here such a package reads `missing` with the pin it asks for."""
+    desired = resolve(ctx.catalog, ctx.selection, ctx.host)
+    installed = _probe(ctx, mise, managers, desired)
+    plan = _plan(ctx, desired, ctx.lock, installed)
+    rows: list[tuple[str, str]] = []
+    for path, want in ((FRAGMENT, plan.text.encode("utf-8")), (LOCK, _read(ctx.env_dir / "mise.lock"))):
+        if want is not None and _read(mise.config_dir / path) != want:
+            rows.append(("stale", f"{mise.config_dir / path} (`ireru apply` rewrites it)"))
+    tools = set(plan.compiled.tools)
+    rows += [("missing", f"tool {r.key}@{r.version}") for r in mise.ls_global(missing=True) if r.key in tools]
+    for key, req in sorted(plan.requests.items()):
+        here = installed.get(key)
+        if here is None:
+            rows.append(("missing", f"{key} ({_request_label(req)})"))
+        elif not satisfied(here, req):
+            rows.append(("differs", f"{key}: installed {here.version}, wants {_request_label(req)}"))
+    if seen := _first_sightings(ctx, desired, installed):
+        rows.append(("unrecorded", f"{seen} (`ireru apply` records them)"))
+    rows += [("script", f"{sid}: its test fails") for sid in plan.compiled.scripts if not _test(ctx, mise, sid)]
+    if new := pending(ctx.catalog, ctx.selection, ctx.seen, ctx.host):
+        rows.append(("new", f"{len(new)} items not offered yet: {', '.join(new)} (`ireru offer`)"))
+    flags = _hand_flags(mise, desired, tools)
+    print(f"Status of {_machine_name(ctx)}:")
+    for state, what in [*rows, *flags]:
+        print(f"  {state:<11}{what}")
+    if not rows and not flags:
+        print("  in sync")
+    return Exit.ACTIONABLE if rows else Exit.OK
 
 
-def lock(ctx: Context, *, check: bool = False, accept: Sequence[str] | None = None) -> Exit:
-    """Refresh env/mise.lock for every OS family; `--accept` records installed host versions. Not built yet."""
-    raise NotImplementedError
+def _read(path: Path) -> bytes | None:
+    return path.read_bytes() if path.exists() else None
 
 
-def upgrade(ctx: Context, targets: Sequence[str], *, everything: bool = False) -> Exit:
-    """No targets: preview. With targets or --all: upgrade, then rewrite both locks for the user to commit. Not built
-    yet."""
-    raise NotImplementedError
+def _hand_flags(mise: Mise, desired: Desired, tools: Collection[str]) -> list[tuple[str, str]]:
+    """mise tools requested outside the fragment (config.toml, by hand). One this selection also asks for silently wins
+    over the fragment (S4); one it does not is a hand install. Host packages installed by hand are not listed yet."""
+    flags: list[tuple[str, str]] = []
+    hand: list[Found] = []
+    for row in mise.ls_global():
+        if row.source is None or row.source.name == FRAGMENT.name:
+            continue
+        if row.key in tools:
+            flags.append(("override", f"tool {row.key}: {row.source} overrides the generated request"))
+        else:
+            hand.append(Found(Kind.MISE, PkgId(row.key)))
+    flags += [("hand", f"tool {f.id}: requested outside this selection") for f in unmanaged(desired, hand)]
+    return flags
+
+
+def _universe(ctx: Context) -> Path:
+    """~/.cache/ireru/universe: outside every checkout, so no other mise config sits above it. It starts from the
+    tracked lock, because `mise lock` keeps the versions it finds there."""
+    universe = ctx.home / ".cache" / "ireru" / "universe"
+    u = compile_universe(ctx.catalog, universe_hosts(), ctx.cfg.lock_platforms)
+    write_atomic(universe / "mise.toml", render_universe(u, min_mise=ctx.cfg.mise))
+    tracked = ctx.env_dir / "mise.lock"
+    if tracked.exists():
+        write_atomic(universe / LOCK, tracked.read_bytes())
+    else:
+        (universe / LOCK).unlink(missing_ok=True)
+    return universe
+
+
+def _print_changes(changes: Sequence[LockChange]) -> None:
+    for c in changes:
+        print(f"  {c.tool}: {', '.join(c.old) or '-'} -> {', '.join(c.new)}")
+
+
+def lock(
+    ctx: Context, mise: Mise, managers: Managers, *, check: bool = False, accept: Sequence[str] | None = None
+) -> Exit:
+    """Refresh env/mise.lock for every OS family; `--check` changes nothing. `--accept` records installed host versions
+    (no keys: every host package of this machine); nothing else moves a host entry."""
+    if accept is not None:
+        return _accept(ctx, mise, managers, accept)
+    universe = _universe(ctx)
+    if check:
+        return Exit.OK if mise.lock_check(universe) == 0 else Exit.ERROR
+    changes = mise.lock(universe, ctx.cfg.lock_platforms)
+    write_atomic(ctx.env_dir / "mise.lock", (universe / LOCK).read_bytes())
+    print(f"env/mise.lock: {len(changes)} version changes")
+    _print_changes(changes)
+    _print_tracked(ctx)
+    return Exit.OK
+
+
+def _accept(ctx: Context, mise: Mise, managers: Managers, keys: Sequence[str]) -> Exit:
+    desired = resolve(ctx.catalog, ctx.selection, ctx.host)
+    mine = {lock_key(pkg, ctx.host) for _, pkg in host_packages(desired)}
+    if unknown := [k for k in keys if k not in mine]:
+        print(f"error: not a host package of this machine: {', '.join(unknown)}", file=sys.stderr)
+        return Exit.ERROR
+    installed = _probe(ctx, mise, managers, desired)
+    lock = accept_installed(ctx.lock, desired, ctx.host, installed, [LockKey(k) for k in keys] if keys else mine)
+    _record(ctx, lock)
+    _print_tracked(ctx)
+    return Exit.OK
+
+
+def _record(ctx: Context, lock: HostLock) -> None:
+    for key in sorted(k for k, v in lock.accepted.items() if v != ctx.lock.accepted.get(k)):
+        print(f"host.lock: {key} = {lock.accepted[key]}")
+    write_host_lock(ctx.env_dir / "host.lock", lock, ctx.catalog)
+
+
+def upgrade(ctx: Context, mise: Mise, managers: Managers, targets: Sequence[str], *, everything: bool = False) -> Exit:
+    """No targets: show candidates, change nothing. With items or --all: bump their tools in env/mise.lock, upgrade
+    their host packages and record what installed in env/host.lock, for the user to commit. The next `apply` installs
+    the bumped tools."""
+    desired = resolve(ctx.catalog, ctx.selection, ctx.host)
+    if not targets and not everything:
+        return _upgrade_preview(ctx, mise, desired)
+    if unknown := [t for t in targets if t not in ctx.catalog.items]:
+        print(f"error: not a catalog item: {', '.join(unknown)}", file=sys.stderr)
+        return Exit.ERROR
+    items = [ctx.catalog.items[ItemId(t)] for t in targets]
+    tools = sorted({src.id for item in items for h in universe_hosts() for src in item.sources_for(h) if isinstance(src, Tool)})
+    if everything or tools:
+        universe = _universe(ctx)
+        changes = mise.lock(universe, ctx.cfg.lock_platforms, bump="all" if everything else tuple(tools))
+        write_atomic(ctx.env_dir / "mise.lock", (universe / LOCK).read_bytes())
+        print(f"env/mise.lock: {len(changes)} version changes (`ireru apply` installs them)")
+        _print_changes(changes)
+    packages = [p for r in desired if everything or r.item in targets for p in r.sources if isinstance(p, Package)]
+    movable: list[Package] = []
+    for p in packages:
+        if p.lock is LockPolicy.IGNORE:
+            print(f"upgrade: {p.kind}:{p.id} skipped: lock = \"ignore\" (it updates itself)")
+        elif p.hand_pin is not None:
+            print(f"upgrade: {p.kind}:{p.id} skipped: held by the catalog's version = \"{p.hand_pin}\"")
+        else:
+            movable.append(p)
+    problems: list[str] = []
+    hosted = [lock_key(p, ctx.host) for p in movable if p.info.route is not Route.NATIVE]
+    if hosted:
+        installed = _probe(ctx, mise, managers, desired)
+        requests = {k: Latest("installed") if k in hosted else r for k, r in _plan(ctx, desired, ctx.lock, installed).requests.items()}
+        compiled = compile_machine(desired, ctx.host, requests, ctx.cfg.plugins)
+        write_atomic(mise.config_dir / FRAGMENT, render_machine(compiled, min_mise=ctx.cfg.mise, selection_label=selection_label(ctx.selection)))
+        print("host packages: mise bootstrap packages upgrade " + " ".join(hosted))
+        if (code := mise.packages_upgrade(hosted)) != 0:
+            problems.append(f"host packages: `mise bootstrap packages upgrade` exited {code}")
+    for p in movable:
+        if p.info.route is Route.NATIVE and isinstance(p.kind, Kind):
+            if not managers[p.kind].available():
+                problems.append(f"native: {p.kind}:{p.id}: {p.kind} is not available on this machine")
+                continue
+            outcome = managers[p.kind].upgrade(p.id)
+            print(f"native: {p.kind}:{p.id} {outcome.installed or 'not installed'}: {outcome.detail}")
+            if not outcome.ok:
+                problems.append(f"native: {p.kind}:{p.id}: {outcome.detail}")
+    if movable:
+        installed = _probe(ctx, mise, managers, desired)
+        lock = accept_installed(ctx.lock, desired, ctx.host, installed, [lock_key(p, ctx.host) for p in movable])
+        _record(ctx, lock)
+        write_atomic(mise.config_dir / FRAGMENT, _plan(ctx, desired, lock, installed).text)
+    _print_tracked(ctx)
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    return Exit.ERROR if problems else Exit.OK
+
+
+def _upgrade_preview(ctx: Context, mise: Mise, desired: Desired) -> Exit:
+    """Tools: `mise lock --bump --dry-run`. Host packages: mise's own `upgrade --dry-run`, against a staged fragment
+    that names every package at `latest`. Native managers have no preview."""
+    changes = mise.lock(_universe(ctx), ctx.cfg.lock_platforms, bump="all", dry_run=True)
+    print(f"tools: {len(changes)} candidates")
+    _print_changes(changes)
+    latest: dict[LockKey, Request] = {lock_key(pkg, ctx.host): Latest("no-entry") for _, pkg in host_packages(desired)}
+    staged = compile_machine(desired, ctx.host, latest, ctx.cfg.plugins)
+    if staged.packages:
+        print("host packages: mise bootstrap packages upgrade --dry-run")
+        with tempfile.TemporaryDirectory(prefix="ireru-upgrade-") as tmp:
+            write_atomic(Path(tmp) / FRAGMENT, render_machine(staged, min_mise=ctx.cfg.mise, selection_label="upgrade preview"))
+            mise.staged(Path(tmp)).packages_upgrade([], dry_run=True)
+    if staged.native:
+        print(f"native: {len(staged.native)} packages, no preview")
+    return Exit.OK
 
 
 def use(ctx: Context, refs: Sequence[str]) -> Exit:

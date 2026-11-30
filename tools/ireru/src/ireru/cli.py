@@ -6,9 +6,10 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 
-from .apply import Context, Exit, apply, compile_text, init, load_context, lock, offer, skip, status, upgrade, use
+from .apply import Context, Exit, apply, compile_text, init, load_context, lock, offer, open_mise, skip, status, upgrade, use
 from .host import Family, universe_hosts
 from .model import LockMode
+from .native import MANAGERS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,13 +50,13 @@ def main(argv: Sequence[str]) -> int:
         print(f"warning: {warning}", file=sys.stderr)
     verbs: dict[str, Callable[[], Exit]] = {
         "init": lambda: init(ctx),
-        "apply": lambda: apply(ctx, dry_run=ns.dry_run),
-        "status": lambda: status(ctx),
+        "apply": lambda: apply(ctx, open_mise(ctx), MANAGERS, dry_run=ns.dry_run),
+        "status": lambda: status(ctx, open_mise(ctx), MANAGERS),
         "use": lambda: use(ctx, ns.refs),
         "skip": lambda: skip(ctx, ns.refs),
         "offer": lambda: offer(ctx),
-        "lock": lambda: lock(ctx, check=ns.check, accept=ns.accept),
-        "upgrade": lambda: upgrade(ctx, ns.targets, everything=ns.everything),
+        "lock": lambda: lock(ctx, open_mise(ctx), MANAGERS, check=ns.check, accept=ns.accept),
+        "upgrade": lambda: upgrade(ctx, open_mise(ctx), MANAGERS, ns.targets, everything=ns.everything),
         "compile": lambda: _compile(ctx, ns.host),
     }
     return verbs[ns.verb]()

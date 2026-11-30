@@ -55,7 +55,7 @@ def test_compile_for_termux_prints_the_golden_fragment(laptop: Path, capsysbinar
 
 
 def test_a_stale_selection_ref_warns_and_every_verb_still_runs(
-    home: Path, capsysbinary: pytest.CaptureFixture[bytes]
+    home: Path, capsysbinary: pytest.CaptureFixture[bytes], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The verbs that would repair the selection (`skip`, `use`) must not be blocked by what they repair."""
     text = (FIXTURES / "state" / "selection.toml").read_text(encoding="utf-8")
@@ -69,7 +69,11 @@ def test_a_stale_selection_ref_warns_and_every_verb_still_runs(
     )
     assert main(["compile", "--host", "termux"]) == 0
     assert capsysbinary.readouterr() == ((FIXTURES / "generated" / "machine.termux.toml").read_bytes(), warnings)
-    with pytest.raises(NotImplementedError):
+    def no_mise(ctx: object) -> None:
+        raise RuntimeError("status reached its mise")
+
+    monkeypatch.setattr("ireru.cli.open_mise", no_mise)
+    with pytest.raises(RuntimeError, match="status reached its mise"):
         main(["status"])
     assert capsysbinary.readouterr().err == warnings
     with pytest.raises(NotImplementedError, match="selection.skip"):
