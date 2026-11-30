@@ -36,7 +36,7 @@ def _shown(ctx: Context, path: Path) -> str:
 
 
 def _save(ctx: Context, sel: Selection | None, seen: Seen) -> Path:
-    """Write the selection (None: leave it) and the history. Returns the selection's path."""
+    """`sel=None` leaves the selection file alone; seen.toml is written only when it changed."""
     path = selection_path(ctx.env_dir, ctx.state_dir, ctx.code)
     if sel is not None:
         write_selection(path, sel)

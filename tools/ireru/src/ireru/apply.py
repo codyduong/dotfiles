@@ -276,9 +276,10 @@ def apply(
     with _target(mise, dry_run) as target:
         if tracked_lock.exists():
             write_atomic(target.config_dir / LOCK, tracked_lock.read_bytes())
-        plan = _host_packages(ctx, target, desired, installed, plan, problems, dry_run=dry_run)
+        plan, failures = _host_packages(ctx, target, desired, installed, plan, dry_run=dry_run)
+        problems += failures
         session.refresh_env()
-        _native(ctx, managers, desired, installed, problems, dry_run=dry_run)
+        problems += _native(ctx, managers, desired, installed, dry_run=dry_run)
         if plan.compiled.tools:
             print("tools: mise install --locked" + (" --dry-run" if dry_run else ""))
             if (code := target.install_locked(dry_run=dry_run)) != 0:
@@ -286,7 +287,7 @@ def apply(
     if plan.compiled.deploy:
         report = deploy(plan.compiled.deploy, ctx.repo, ctx.home, ctx.state_dir / "deployed.json", dry_run=dry_run)
         print("\n".join(summary(report, ctx.home)))
-    _scripts(ctx, mise, plan.compiled.scripts, problems, run=not dry_run)
+    problems += _scripts(ctx, mise, plan.compiled.scripts, run=not dry_run)
     if dry_run:
         if seen := _first_sightings(ctx, desired, installed):
             print(f"host.lock: would record first sightings of what is installed now: {seen}")
@@ -322,15 +323,15 @@ def _host_packages(
     desired: Desired,
     installed: Mapping[LockKey, Installed],
     plan: _Plan,
-    problems: list[str],
     *,
     dry_run: bool,
-) -> _Plan:
+) -> tuple[_Plan, list[str]]:
     """winget stops its batch at the first package it cannot install (S8), and mise's error line names it. A pin whose
     version the source no longer offers is asked for again under its `unoffered` policy (latest: `degraded` or
     `unsatisfiable`; skip: withheld) and the batch reruns. Any other failure is an error. Every round adds a key to
     `failed` or stops, so the loop ends within one round per pin."""
     failed: set[LockKey] = set()
+    problems: list[str] = []
     while True:
         write_atomic(mise.config_dir / FRAGMENT, plan.text)
         if not plan.compiled.packages:
@@ -364,7 +365,7 @@ def _host_packages(
                 "Fix env/host.lock with `ireru upgrade` or `ireru lock --accept`",
                 file=sys.stderr,
             )
-    return plan
+    return plan, problems
 
 
 def _native(
@@ -372,11 +373,11 @@ def _native(
     managers: Managers,
     desired: Desired,
     installed: Mapping[LockKey, Installed],
-    problems: list[str],
     *,
     dry_run: bool,
-) -> None:
+) -> list[str]:
     """Probed again here: the host phase may have just installed the manager (pwsh)."""
+    problems: list[str] = []
     here = {**installed, **installed_on(desired, ctx.host, _native_rows(desired, managers))}
     for req in _plan(ctx, desired, ctx.lock, here).compiled.native:
         name = f"{req.kind}:{req.id}"
@@ -393,6 +394,7 @@ def _native(
             print(f"native: {name} {outcome.installed or 'not installed'}: {outcome.detail}")
             if not outcome.ok:
                 problems.append(f"native: {name}: {outcome.detail}")
+    return problems
 
 
 def _request_label(req: Request) -> str:
@@ -420,9 +422,10 @@ def _test(ctx: Context, mise: Mise, sid: str) -> bool:
     return mise.exec(_script_argv(ctx, sid, "test")) == 0
 
 
-def _scripts(ctx: Context, mise: Mise, scripts: Sequence[str], problems: list[str], *, run: bool) -> None:
+def _scripts(ctx: Context, mise: Mise, scripts: Sequence[str], *, run: bool) -> list[str]:
     """In catalog order: `test`, then `run` and `test` again unless `run` exits 3010 (reboot needed). ireru never
     elevates: a script that needs admin elevates itself."""
+    problems: list[str] = []
     for sid in scripts:
         if _test(ctx, mise, sid):
             print(f"script {sid}: satisfied")
@@ -439,6 +442,7 @@ def _scripts(ctx: Context, mise: Mise, scripts: Sequence[str], problems: list[st
             problems.append(f"script {sid}: ran, but its test still fails")
         else:
             print(f"script {sid}: done")
+    return problems
 
 
 def _first_sightings(ctx: Context, desired: Desired, installed: Mapping[LockKey, Installed]) -> str:
