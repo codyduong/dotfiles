@@ -4,7 +4,7 @@
 
 [preset.base]
 description = "Every machine, headless or not"
-groups = ["core", "shell", "cli"]
+groups = ["dotfiles", "core", "shell", "cli"]
 
 [preset.dev]
 description = "Dev tooling; enough to ssh in and work"
@@ -28,4 +28,3 @@ groups = ["gaming", "creative", "hardware"]
 # 3d-printing is deliberately NOT here: it is an add-on (`ireru use group:3d-printing`).
 # debloat is opt-in per machine too (`ireru use group:debloat`): an AppX removal cannot be undone, and the
 # list removes the Windows 11 Media Player and the Xbox app and Game Bar, which a gaming machine may want.
-# dotfiles joins `base` at M5, when `ireru apply` takes over dotfile deploy from bootstrap.ps1.

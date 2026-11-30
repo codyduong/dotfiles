@@ -1,13 +1,14 @@
-# Hand-kept, not converted from v1 (design.md: "+1 new dotfiles item"). In no preset until M5, when `ireru apply`
-# takes over dotfile deploy from bootstrap.ps1 and this group joins `base`.
+# Hand-kept, not converted from v1 (design.md: "+1 new dotfiles item"). In `base`.
+# Windows roots mirror windows/scripts/bootstrap.ps1: each windows/.files/%VAR% tree is copied to that folder, `*.md`
+# excluded. windows/.files/%SystemRoot% is not a root: its Scheduled Task XMLs are registered by script items.
 description = "Dotfile trees from this repo. A list is an overlay: later roots win (platform over shared)."
 
 [dotfiles]
 windows = [
   "dotfiles:shared/home",
   { use = "dotfiles:windows/.files/%USERPROFILE%", exclude = ["*.md"] },
-  { use = "dotfiles:windows/.files/%LOCALAPPDATA%", target = "~/AppData/Local" },
-  { use = "dotfiles:windows/.files/%APPDATA%", target = "~/AppData/Roaming" },
+  { use = "dotfiles:windows/.files/%LOCALAPPDATA%", target = "~/AppData/Local", exclude = ["*.md"] },
+  { use = "dotfiles:windows/.files/%APPDATA%", target = "~/AppData/Roaming", exclude = ["*.md"] },
 ]
 debian = ["dotfiles:shared/home", "dotfiles:linux/home"]
 fedora = ["dotfiles:shared/home", "dotfiles:linux/home"]
