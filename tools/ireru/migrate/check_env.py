@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ireru.compile import compile_universe, fragment, render_universe  # noqa: E402
 from ireru.host import host_from, universe_hosts  # noqa: E402
 from ireru.loader import load_catalog, load_host_lock, load_ireru_config  # noqa: E402
-from ireru.model import GroupRef, Selection, resolve  # noqa: E402
+from ireru.model import GroupRef, PresetId, Selection, resolve  # noqa: E402
 
 ENV = Path(__file__).resolve().parents[3] / "env"
 HOSTS = {
@@ -37,7 +37,8 @@ def main() -> None:
     render_universe(universe, min_mise=cfg.mise)
     print(f"universe: {len(universe.tools)} mise tools over {len(universe.platforms)} platforms")
     in_presets = {g for p in cat.presets.values() for g in p.groups}
-    assert {"debloat", "3d-printing", "dotfiles"}.isdisjoint(in_presets), "opt-in groups must stay out of every preset"
+    assert {"debloat", "3d-printing"}.isdisjoint(in_presets), "opt-in groups must stay out of every preset"
+    assert "dotfiles" in cat.presets[PresetId("base")].groups, "every machine deploys the dotfiles (E2)"
     print("ok")
 
 
