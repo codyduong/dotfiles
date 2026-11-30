@@ -1,8 +1,14 @@
 # Removes every AppX package matching a line of patterns.txt, for all users and as a provisioned package. Not undoable.
-# Ported from the v1 appx provider. ireru does not elevate, so this refuses to run in an unelevated shell.
+# Ported from the v1 appx provider. Needs admin: Remove-AppxPackage -AllUsers and Remove-AppxProvisionedPackage refuse
+# otherwise. ireru never elevates, so an unelevated run relaunches this file elevated (one UAC prompt) and exits with its
+# exit code. The elevated run's output stays in its own window. test.ps1 runs unelevated.
 $ErrorActionPreference = 'Stop'
-$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $elevated) { throw 'debloat-appx needs an elevated shell: Remove-AppxPackage -AllUsers and Remove-AppxProvisionedPackage refuse otherwise' }
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) {
+    $child = Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+    exit $child.ExitCode
+}
+
 $patterns = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'patterns.txt') | Where-Object { $_ })
 $packages = @(Get-AppxPackage -AllUsers)
 $provisioned = @(Get-AppxProvisionedPackage -Online)

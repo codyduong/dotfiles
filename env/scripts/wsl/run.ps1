@@ -1,5 +1,13 @@
-# Enables the WSL optional features and installs the distro. Elevated. Exit 3010 tells the provider a reboot is required.
+# Enables the WSL optional features and installs the distro. Exit 3010 means a reboot is required.
+# Needs admin. ireru never elevates, so an unelevated run relaunches this file elevated (one UAC prompt) and exits with
+# its exit code, 3010 included. The elevated run's output stays in its own window. test.ps1 runs unelevated.
 $ErrorActionPreference = 'Stop'
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) {
+    $child = Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+    exit $child.ExitCode
+}
+
 $in = [pscustomobject]@{ distro = 'Ubuntu' }
 $output = & wsl.exe --install -d $in.distro --no-launch 2>&1 | ForEach-Object { ("$_" -replace "`0", '') }
 $output | Write-Output

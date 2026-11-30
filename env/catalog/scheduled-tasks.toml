@@ -1,0 +1,13 @@
+# Hand-kept. The Scheduled Task XMLs under windows/.files/%SystemRoot%/System32/Tasks are not dotfiles: Task Scheduler
+# owns that directory, and bootstrap.ps1 never copied it. Each task is a script item that registers its XML (elevated).
+# An add-on, in no preset: each export starts an app at a fixed path that no catalog item installs there.
+
+description = "Logon tasks from windows/.files/%SystemRoot%/System32/Tasks (elevates; fixed app paths)"
+
+[komorebi-task]
+note = 'runs C:\Program Files\PowerShell\7-preview\pwsh.exe, which no catalog item installs'
+windows = "script:komorebi-task"
+
+[buttery-taskbar-task]
+note = 'runs C:\Program Files\ButteryTaskbar\buttery-taskbar.exe, which no catalog item installs'
+windows = "script:buttery-taskbar-task"
