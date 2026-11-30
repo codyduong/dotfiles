@@ -108,8 +108,9 @@ The cause is not known.
 4. PATH length: a tool started through a mise shim gets every tool's bin directory (5,178 characters for 83 tools),
    which crossed the 8191 cmd.exe accepts (mise warns). The profile now prepends only the shims directory; six dead
    or duplicate User PATH entries are gone (a shim-started tool now sees 7,838). The core script item
-   `mise-installs-dir` sets `MISE_INSTALLS_DIR=C:\.mise-installs`; the apply after it, from a new shell, reinstalls
-   every tool there (about 1,700 characters shorter). Then the user deletes `%LOCALAPPDATA%\mise\installs` and `\i`.
+   `mise-installs-dir` reinstalls every tool under `C:\.mise-installs` (about 1,700 characters shorter), then sets
+   `MISE_INSTALLS_DIR` for the user; in that order, no new shell ever sees an empty folder. Then the user deletes
+   `%LOCALAPPDATA%\mise\installs` and `\i`.
    Never run `mise install` with a test `MISE_INSTALLS_DIR`: it reshims the shared shims directory from that folder
    (it emptied it once on aae427; `mise reshim` restored it). M7 is done.
 5. Run stage0 on a fresh Windows machine or VM.
