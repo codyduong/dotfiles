@@ -610,6 +610,20 @@ checksum_source = "mise-versions"
 url = "https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.33/AutoHotkey_2.0.33.zip"
 url_api = "https://api.github.com/repos/AutoHotkey/AutoHotkey/releases/assets/806692578"
 
+[[tools."github:Gaurav-Gosain/tuios"]]
+version = "0.13.3"
+backend = "github:Gaurav-Gosain/tuios"
+specifiers = ["latest"]
+
+[tools."github:Gaurav-Gosain/tuios".options]
+asset_pattern = "tuios-web_*_Windows_x86_64.tar.gz"
+
+[tools."github:Gaurav-Gosain/tuios"."platforms.windows-x64"]
+checksum = "sha256:75cfd95b32b514eb481ef4170e9f5ef8cb1ac06776d9e9b102de6789be6ab18f"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios-web_0.13.3_Windows_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007342"
+
 [[tools."github:GyanD/codexffmpeg"]]
 version = "9.1"
 backend = "github:GyanD/codexffmpeg"
@@ -1540,6 +1554,35 @@ checksum = "sha256:29801d8b969a3797f8135e840c27a6e7351e3febcea00849ecbe303d4f2ac
 checksum_source = "mise-versions"
 url = "https://github.com/tilt-dev/tilt/releases/download/v0.37.1/tilt.0.37.1.windows.x86_64.zip"
 url_api = "https://api.github.com/repos/tilt-dev/tilt/releases/assets/393318567"
+
+[[tools.tuios]]
+version = "0.13.3"
+backend = "aqua:Gaurav-Gosain/tuios"
+specifiers = ["latest"]
+
+[tools.tuios."platforms.linux-arm64"]
+checksum = "sha256:e8031f3653766480a4c9da05b57d5ec331b31c022284926126b8dea0f3521225"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007135"
+
+[tools.tuios."platforms.linux-x64"]
+checksum = "sha256:7bf679bf35c5585f4f4a21aa3f9e9a270c5143f19c6c0c15c851e4cb149e724c"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007138"
+
+[tools.tuios."platforms.macos-arm64"]
+checksum = "sha256:868e62d9a9a710c33eafb453ca7fc41b72acbc871e3023cd5e7d9b8ea3a6dd45"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007228"
+
+[tools.tuios."platforms.windows-x64"]
+checksum = "sha256:0c1217af004fbb2d5b1867cb16bcf1f75dde7e35b371826dbcfb68e4967c084f"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Windows_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007223"
 
 [[tools.typst]]
 version = "0.15.1"

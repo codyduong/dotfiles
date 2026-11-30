@@ -1,0 +1,18 @@
+# Agent session managers on trial side by side (`ireru use group:ai-pilot`); the losers go with `ireru skip`. Their
+# integrations write into ~/.claude/settings.json and other agents' configs, so they are installed by hand during the
+# pilot and tracked only for the winner.
+
+description = "Agent session managers on trial: herdr and tuios"
+
+[herdr]
+any = "mise:herdr"
+note = "multiplexer with working/blocked/idle per pane; phone over SSH. Open Windows+WezTerm bugs #4907 (mouse wheel) and #4413 (freeze)"
+
+[tuios]
+any = "mise:tuios"
+note = "tiling multiplexer with an agent inbox; `tuios integration install <agent>`"
+
+[tuios-web]
+# aqua's tuios package installs only the tuios binary; tuios-web ships as its own asset in the same release.
+windows = { use = "mise:github:Gaurav-Gosain/tuios", asset_pattern = "tuios-web_*_Windows_x86_64.tar.gz" }
+note = "serves the tuios TUI to a browser over TLS with a password, for the phone"
