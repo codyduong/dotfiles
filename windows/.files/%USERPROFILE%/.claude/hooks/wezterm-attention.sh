@@ -1,17 +1,29 @@
 #!/bin/bash
 # Claude Code hook: tell WezTerm why this agent wants attention, then ring the bell.
 # Usage: wezterm-attention.sh <blocked|failed|stop>. "stop" becomes "background" when the turn ended with background
-# tasks or crons still pending (Claude wakes itself), else "done". .wezterm.lua's bell handler reads the state from
-# ~/.local/state/wezterm/attention/<pane id>.
+# tasks or crons still pending (Claude wakes itself), else "done", and also passes on the reply's "**Tab:**" footer
+# field (see ~/.claude/CLAUDE.md). .wezterm.lua's bell handler reads ~/.local/state/wezterm/attention/<pane id>:
+# the state on the first line, the Tab field on the second.
 [[ -n ${WEZTERM_PANE:-} ]] || exit 0
 
 state=$1
+tab=
 if [[ $state == stop ]]; then
-	# both arrays hold objects, so a non-empty one has "[{" (whitespace aside); no jq, it costs ~0.5s through mise
+	# no jq, it costs ~0.5s through mise. Both arrays hold objects, so a non-empty one has "[{" (whitespace aside).
+	input=$(cat)
 	pending='"(background_tasks|session_crons)":[[:space:]]*\[[[:space:]]*\{'
-	[[ $(cat) =~ $pending ]] && state=background || state=done
+	[[ $input =~ $pending ]] && state=background || state=done
+	# The footer comes last, so take the last field. Inside the JSON string a newline is the two characters \n and the
+	# string ends at a quote, so the field ends at the first backslash or quote (an escaped quote cuts it short).
+	if [[ $input == *'**Tab:**'* ]]; then
+		tab=${input##*'**Tab:**'}
+		tab=${tab%%[\\\"]*}
+		tab=${tab//\`/}
+		tab=${tab#"${tab%%[![:space:]]*}"}
+		tab=${tab%"${tab##*[![:space:]]}"}
+	fi
 fi
 
 dir=$HOME/.local/state/wezterm/attention
-mkdir -p "$dir" && printf '%s' "$state" >"$dir/$WEZTERM_PANE"
+mkdir -p "$dir" && printf '%s\n%s' "$state" "$tab" >"$dir/$WEZTERM_PANE"
 printf '{"terminalSequence":"\\u0007"}\n'

@@ -34,7 +34,7 @@ local config = {
 	tab_and_split_indices_are_zero_based = true,
 	tab_bar_at_bottom = true,
 	use_fancy_tab_bar = false,
-	tab_max_width = 30,
+	tab_max_width = 60,
 	adjust_window_size_when_changing_font_size = false,
 	window_decorations = komorebi_running and "RESIZE" or "TITLE|RESIZE",
 
@@ -194,8 +194,10 @@ local tabMarquees = {}
 local tabHover = {}
 -- tabs that rang the bell since they were last active, key: tab_id, value: a key of ATTENTION
 local tabAttention = {}
--- why an agent rang: ~/.claude/hooks/wezterm-attention.sh writes the state to a file named for its pane. A bell
--- with no file (a shell, another program) shows as done.
+-- the agent's next action from its "**Tab:**" footer field, shown while the tab has attention, key: tab_id
+local tabNext = {}
+-- why an agent rang: ~/.claude/hooks/wezterm-attention.sh writes the state to a file named for its pane, and on a
+-- stop the Tab field on a second line. A bell with no file (a shell, another program) shows as done.
 local ATTENTION_DIR = wezterm.home_dir .. "/.local/state/wezterm/attention/"
 local ATTENTION = {
 	-- M365Princess has no red or green: crimson and fern extend it, fern kept clear of the teal mode segment
@@ -356,6 +358,53 @@ local function redraw_tab_bar(window)
 	window:set_left_status(tabBarFrames[id] and "\x1b[0m" or "")
 end
 
+-- display-only shorthand that saves cells. Every replacement is one glyph Meslo draws in one cell; ligatures would
+-- save nothing (Meslo has none, and a monospace ligature keeps one cell per character).
+local SHORTHAND_SYMBOLS = { { "...", "…" }, { "->", "→" }, { "=>", "⇒" }, { "<=", "≤" }, { ">=", "≥" }, { "!=", "≠" } }
+-- whole words only: after a space or "(", before a space or punctuation, so paths and identifiers stay as they are
+local SHORTHAND_WORDS = {
+	{ "and", "&" },
+	{ "with", "w/" },
+	{ "without", "w/o" },
+	{ "then", "→" },
+	{ "versus", "vs" },
+	{ "approximately", "~" },
+	{ "pull requests", "PRs" },
+	{ "pull request", "PR" },
+	{ "configuration", "config" },
+	{ "repository", "repo" },
+	{ "directory", "dir" },
+	{ "documentation", "docs" },
+	{ "dependencies", "deps" },
+	{ "environment", "env" },
+	{ "implementation", "impl" },
+	{ "information", "info" },
+	{ "application", "app" },
+}
+
+local function shorthand(text)
+	for _, pair in ipairs(SHORTHAND_SYMBOLS) do
+		text = text:gsub(pair[1]:gsub("%p", "%%%0"), pair[2])
+	end
+	text = " " .. text .. " "
+	for _, pair in ipairs(SHORTHAND_WORDS) do
+		text = text:gsub("([%s(])" .. pair[1] .. "([%s,.;:!?)])", "%1" .. pair[2] .. "%2")
+	end
+	return text:sub(2, -2)
+end
+
+-- `goal .. tail` in `width` cells, shortening the goal rather than the tail
+local function fit_goal(goal, tail, width)
+	if wezterm.column_width(goal) + wezterm.column_width(tail) <= width then
+		return goal .. tail
+	end
+	local room = width - wezterm.column_width(tail) - 1
+	if room < 1 then
+		return (tail:gsub("^%s+", ""))
+	end
+	return wezterm.truncate_right(goal, room) .. "…" .. tail
+end
+
 local function tab_title(tab_info)
 	local title = tab_info.tab_title
 	-- if the tab title is explicitly set, take that
@@ -444,6 +493,7 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 
 	if tab.is_active then
 		tabAttention[tab.tab_id] = nil
+		tabNext[tab.tab_id] = nil
 	elseif tabAttention[tab.tab_id] then
 		local style = ATTENTION[tabAttention[tab.tab_id]] or ATTENTION.done
 		foreground = style.foreground or "#FFFFFF"
@@ -460,6 +510,15 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 
 	-- a crowded tab bar can leave no room past the prefix
 	local width = math.max(1, max_width - wezterm.column_width(prefix) - wezterm.column_width(suffix))
+	-- a tab waiting on you shows its goal (the agent's title) and its next action; hovering scrolls the whole line
+	local nextAction = tabNext[tab.tab_id]
+	if nextAction ~= nil and hover then
+		title = shorthand(tab_title(tab)) .. " → " .. nextAction
+	elseif nextAction ~= nil then
+		title = fit_goal(shorthand(tab_title(tab)), " → " .. nextAction, width)
+	else
+		title = shorthand(title)
+	end
 	local overflow = wezterm.column_width(title) - width
 	local marquee = tabMarquees[tab.tab_id]
 	if overflow <= 0 or not (hover or tab.is_active) then
@@ -703,15 +762,16 @@ wezterm.on("bell", function(window, pane)
 		return
 	end
 	local path = ATTENTION_DIR .. pane:pane_id()
-	local state = "done"
+	local state, nextAction = "done", ""
 	local file = io.open(path)
 	if file ~= nil then
-		state = file:read("a")
+		state, nextAction = file:read("a"):match("^([^\n]*)\n?(.-)%s*$")
 		file:close()
 		os.remove(path)
 	end
 	if tab:tab_id() ~= window:active_tab():tab_id() then
 		tabAttention[tab:tab_id()] = state
+		tabNext[tab:tab_id()] = nextAction ~= "" and shorthand(nextAction) or nil
 		redraw_tab_bar(window)
 	end
 end)
