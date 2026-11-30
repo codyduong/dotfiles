@@ -980,7 +980,8 @@ departs from the sections above, this section wins.
 - **Hand installs.** `status` flags mise tools requested outside the fragment: `override` (also selected; config.toml wins,
   S4) and `hand` (not selected). Neither makes the exit actionable. Host packages installed by hand are not listed yet.
 - **On a terminal.** `apply` prints its plan, asks `Apply? [y/N]` (anything but y changes nothing), and ends with `offer`
-  when an item was never offered here. Off a terminal, and for `--dry-run`, it neither asks nor offers. `use` has asked
+  when an item was never offered here. End of input (Ctrl-D, Ctrl-Z) at any prompt (`session.ask`) is an empty answer:
+  a no, or the prompt's default. Off a terminal, and for `--dry-run`, it neither asks nor offers. `use` has asked
   already, so it runs `apply` without either. The plan names a mise self-update to the pin; it runs after the question
   and the missing-lock check, as the first change, so the probe reads with the mise it found. The dotfiles line is
   `deploy.summary`, `edited` and `blocked` targets included.

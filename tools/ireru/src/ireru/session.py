@@ -22,6 +22,16 @@ def interactive() -> bool:
 
 
 
+def ask(prompt: str) -> str:
+    """One line from the person. End of input (Ctrl-D, Ctrl-Z) is an empty answer: each prompt's empty answer is its
+    no, or its default."""
+    try:
+        return input(prompt)
+    except EOFError:
+        print()
+        return ""
+
+
 def refresh_env() -> None:
     """Windows only: rebuild this process's PATH from the registry (Machine, then User), so a program an installer
     just put on PATH is found by the next phase without a second run."""

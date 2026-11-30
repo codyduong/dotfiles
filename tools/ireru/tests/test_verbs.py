@@ -191,6 +191,27 @@ def test_offer_off_a_terminal_lists_and_records_nothing(laptop: Path, capsys: py
     assert offered(laptop) == {"steam", "orcaslicer", "cura", "debloat-appx"}
 
 
+def test_ending_input_answers_no_to_every_prompt(
+    laptop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing(monkeypatch)
+    assert verbs.use(context(), ["krita"]) is Exit.OK
+    assert capsys.readouterr().out.endswith("Apply now? [y/N] \n`ireru apply` installs it\n")
+    chosen = state(laptop, "selection.toml")
+    typing(monkeypatch)
+    assert verbs.offer(context()) is Exit.OK
+    prompt = "  (a)dd / (n)ot now / (s)kip forever [n]: \n"
+    assert capsys.readouterr().out == f"obs (creative)\n{prompt}darktable (creative)\n{prompt}"
+    assert state(laptop, "selection.toml") == chosen
+
+
+def test_ending_input_at_init_keeps_the_defaults(home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    typing(monkeypatch)
+    assert verbs.init(context(read_code=False)) is Exit.OK
+    assert "Presets [base]: \n" in capsys.readouterr().out
+    assert state(home, "selection.toml") == SELECTION_HEADER + 'add = []\npresets = ["base"]\nskip = []\n'
+
+
 def test_offer_on_a_terminal_asks_once_per_item(
     laptop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

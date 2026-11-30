@@ -85,7 +85,7 @@ def use(ctx: Context, refs: Sequence[str]) -> Exit:
     for ref in new.skip:  # skip beats add: an item under a skipped group stays skipped
         if still := sorted(_items(ctx.catalog, [ref]) & _items(ctx.catalog, parsed) - active.keys()):
             print(f"warning: {' '.join(still)} stays skipped by `{ref_text(ref)}` in skip; remove that entry to install it")
-    if session.interactive() and input("Apply now? [y/N] ").strip().lower() in ("y", "yes"):
+    if session.interactive() and session.ask("Apply now? [y/N] ").strip().lower() in ("y", "yes"):
         applied = replace(ctx, selection=new, seen=seen)
         return apply(applied, open_mise(applied), MANAGERS, ask=False)
     print("`ireru apply` installs it")
@@ -123,7 +123,7 @@ def offer(ctx: Context) -> Exit:
         print(f"{iid} ({item.group})" + (f": {item.note}" if item.note else ""))
         answer = None
         while answer not in ("", "a", "n", "s"):
-            answer = input("  (a)dd / (n)ot now / (s)kip forever [n]: ").strip().lower()
+            answer = session.ask("  (a)dd / (n)ot now / (s)kip forever [n]: ").strip().lower()
         if answer == "a":
             add.append(ItemRef(iid))
         elif answer == "s":
@@ -141,7 +141,7 @@ def offer(ctx: Context) -> Exit:
 def _pick(prompt: str, default: Sequence[str], choices: Sequence[str]) -> tuple[str, ...]:
     """Names separated by spaces or commas; enter takes the default, `none` picks nothing."""
     while True:
-        answer = input(f"{prompt} [{' '.join(default) or 'none'}]: ").replace(",", " ").split()
+        answer = session.ask(f"{prompt} [{' '.join(default) or 'none'}]: ").replace(",", " ").split()
         if not answer:
             return tuple(default)
         if answer == ["none"]:

@@ -445,6 +445,16 @@ def test_on_a_terminal_apply_asks_first_and_a_no_changes_nothing(
     assert machine.git("status", "--porcelain") == ""
 
 
+def test_ending_input_at_the_apply_prompt_is_a_no(
+    machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at_a_terminal(monkeypatch)
+    code, out, err = run_apply(machine, capsys)
+    assert out == PLAN.format(suffix=":") + "Apply? [y/N] \nnothing applied\n"
+    assert (code, err) == (Exit.OK, "")
+    assert machine.mise.calls == []
+
+
 def test_on_a_terminal_apply_ends_with_offer(
     machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

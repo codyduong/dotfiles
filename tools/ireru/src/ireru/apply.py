@@ -269,7 +269,7 @@ def apply(
     if plan.compiled.tools and not tracked_lock.exists():
         print("error: env/mise.lock is missing: run `ireru lock` first", file=sys.stderr)
         return Exit.ERROR
-    if tty and input("Apply? [y/N] ").strip().lower() not in ("y", "yes"):
+    if tty and session.ask("Apply? [y/N] ").strip().lower() not in ("y", "yes"):
         print("nothing applied")
         return Exit.OK
     if update and not dry_run and mise.self_update(ctx.cfg.mise) != 0:
