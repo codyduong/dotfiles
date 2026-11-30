@@ -8,10 +8,8 @@ rationale live there and in commit messages, not in a separate decision log.
 - **What it is:** a stdlib-only typed-Python catalog compiler in front of mise. It replaces `windows/scripts/install.ps1`
   (deleted in M6) and the PowerShell v1 under `windows/winstate/`, on Windows first, then Linux, macOS and Termux.
 - **Where:** branch `ireru`, worktree `~/dotfiles-ireru`. Local only, never pushed.
-- **Commits:**
-  - `f7efffa`: pure core and v1 checkpoint.
-  - `1ffa136`: fix rounds 2 to 4 and the identity cleanup.
-  - `2835b51`: rename from the placeholder `tool`.
+- **Commits:** 58 on top of `main` (`git log main..ireru`), each round freshly reviewed. Rebased onto `main` on
+  2026-11-30. Merging to `main` is the user's call.
 - **Built:** the pure core (catalog parse, selection, compile to a mise conf.d fragment and a universe config, host-lock
   decisions, machine identity). Identity is frozen: a 6-hex keyed hash of the OS machine ID, or a random code where there
   is none, with tracked files at `env/machines/<code>.toml`.
@@ -31,8 +29,17 @@ rationale live there and in commit messages, not in a separate decision log.
   deploy summary shows blocked targets; `upgrade` names packages to mise as `kind:id`; one dotted-number version order
   in production and tests; `select.py` (selection verbs) and `session.py` (console, PATH) split out of `apply.py`;
   `Mise.discover`; `tests/test_mise.py` pins the CLI argv; `migrate/check_env.py` passes again. The e2e checks pass.
-- **M3 (2026-11-30):** `ireru apply` ran for real on aae427, converged, and `ireru status` reports `in sync`. M4 (the
-  `migrate` dedupe script) is committed.
+- **M3 (2026-11-30):** on aae427 (preset `personal` + `group:3d-printing`, with the winget mise 2026.11.14 through
+  `IRERU_MISE`): `ireru lock`, `init`, then three applies. The first stopped on a mise race (dotnet 8 and 9 extract
+  `dotnet.exe` into one shared root at once); the rerun repaired it; the third, after EverythingPowerToys became a script
+  item (winget cannot match its per-user entry, so it reinstalled every run), had nothing to do and `status` read
+  `in sync`. 54 winget packages adopted, 2 installed, 83 mise tools, 9 dotfiles kept as `edited`, `env/host.lock` 38
+  first sightings.
+- **M4 (2026-11-30, partial):** the opt-in `migrate` group's `dedupe-winget-twins` removed 8 CLI twins. GitHub.cli,
+  GoLang.Go and OpenJS.NodeJS.20 are machine-wide MSIs: their uninstall needs a UAC prompt, which was cancelled, so
+  `status` shows that script's test failing until the user reruns `ireru apply` and accepts it. Left for the user:
+  NVM, pyenv-win, scoop, the cargo duplicates, and winget `jdx.mise` (after the stage0 mise is in `~/.local/bin`; the
+  auto-mode classifier blocked running the mise.run installer).
 - **M6 (branch `ireru-m6`):** stage0 moved to `bootstrap/stage0.{ps1,sh}` (logic unchanged; the README fetches it from
   `main`). Deleted: `windows/scripts/install.ps1`, `uninstall-bloat.ps1` (its 37 removals are in `debloat-appx`),
   `windows/setup/{git,remote}.ps1`, and `windows/scripts/utils.ps1` whole (every function in it served install.ps1),
@@ -72,7 +79,8 @@ The cause is not known.
 
 ## Next
 
-1. Review and merge `ireru-m6` into `ireru`.
+1. User: install the pinned mise to `~/.local/bin` (stage0 step 2), rerun `ireru apply` and accept the UAC prompt, then
+   decide the rest of M4 (NVM, pyenv-win, scoop, cargo duplicates, winget `jdx.mise`).
 2. M5's check on aae427: `ireru status` shows no `edited`. The home `komorebi.json` was rewritten by the old patch, so
    expect it to read `edited` once; take the repo copy.
 3. The profile half of `bootstrap.ps1` (E2 design call): move the profile copy, the `bootstrap` alias and the two caches
