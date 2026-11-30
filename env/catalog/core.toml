@@ -9,6 +9,10 @@ windows = "winget:Git.Git"
 note = "interactive sudo for the human; the engine does not depend on it"
 windows = "mise:gsudo"
 
+[mise-installs-dir]
+note = "short MISE_INSTALLS_DIR, so a shim-started tool's PATH stays under cmd.exe's 8191 characters"
+windows = "script:mise-installs-dir"
+
 [mise-shims-path]
 note = "likely redundant now (design.md)"
 windows = "script:mise-shims-path"
