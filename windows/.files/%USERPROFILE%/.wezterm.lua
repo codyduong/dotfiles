@@ -359,53 +359,15 @@ local function redraw_tab_bar(window)
 	window:set_left_status(tabBarFrames[id] and "\x1b[0m" or "")
 end
 
--- display-only shorthand that saves cells. Every replacement is one glyph Meslo draws in one cell; ligatures would
--- save nothing (Meslo has none, and a monospace ligature keeps one cell per character).
--- Longest first, so "<=>" becomes ⇔ rather than "<" and ⇒. The long-arrow glyphs (⟺ ⟹ ⟸) are not in Meslo: wezterm
--- falls back to Segoe UI Symbol, 1.3 cells wide in a 1-cell slot, so long arrows map to the short ones.
-local SHORTHAND_SYMBOLS = {
-	{ "<==>", "⇔" },
-	{ "<-->", "↔" },
-	{ "<=>", "⇔" },
-	{ "<->", "↔" },
-	{ "==>", "⇒" },
-	{ "-->", "→" },
-	{ "<--", "←" },
-	{ "...", "…" },
-	{ "->", "→" },
-	{ "=>", "⇒" },
-	{ "<-", "←" },
-	{ "<=", "≤" },
-	{ ">=", "≥" },
-	{ "!=", "≠" },
-}
--- whole words only: after a space or "(", before a space or punctuation, so paths and identifiers stay as they are
-local SHORTHAND_WORDS = {
-	{ "and", "&" },
-	{ "with", "w/" },
-	{ "without", "w/o" },
-	{ "then", "→" },
-	{ "versus", "vs" },
-	{ "approximately", "~" },
-	{ "pull requests", "PRs" },
-	{ "pull request", "PR" },
-	{ "configuration", "config" },
-	{ "repository", "repo" },
-	{ "directory", "dir" },
-	{ "documentation", "docs" },
-	{ "dependencies", "deps" },
-	{ "environment", "env" },
-	{ "implementation", "impl" },
-	{ "information", "info" },
-	{ "application", "app" },
-}
+-- display-only shorthand that saves cells; the lists live in ~/.wezterm/tab_shorthand.lua
+local SHORTHAND = require("tab_shorthand")
 
 local function shorthand(text)
-	for _, pair in ipairs(SHORTHAND_SYMBOLS) do
+	for _, pair in ipairs(SHORTHAND.symbols) do
 		text = text:gsub(pair[1]:gsub("%p", "%%%0"), pair[2])
 	end
 	text = " " .. text .. " "
-	for _, pair in ipairs(SHORTHAND_WORDS) do
+	for _, pair in ipairs(SHORTHAND.words) do
 		for _, word in ipairs({ pair[1], (pair[1]:gsub("^%l", string.upper)) }) do
 			text = text:gsub("([%s(])" .. word .. "([%s,.;:!?)])", "%1" .. pair[2] .. "%2")
 		end
