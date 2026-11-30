@@ -51,6 +51,9 @@ if ($have -ne $misePin) {
 # 3. launcher: one line, uv from PATH after the first apply installs it from the catalog
 $bin = Join-Path $HOME '.local\bin'
 Set-Content -Encoding ASCII (Join-Path $bin "$Tool.cmd") "@uv run --script `"$RepoDir\tools\$Tool\run.py`" %*"
+# the checkout, for runs outside it (loader.repo_root). WriteAllText: no BOM, which 5.1's Set-Content -Encoding UTF8 adds
+$state = New-Item -ItemType Directory -Force (Join-Path $HOME ".config\$Tool")
+[IO.File]::WriteAllText((Join-Path $state 'home'), $RepoDir)
 
 # 4. hand over. uv comes from mise for this first run only (mise exec installs it at the pin); python comes from uv.
 $uvPin = Get-Pin 'uv'

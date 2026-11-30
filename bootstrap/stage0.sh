@@ -47,6 +47,9 @@ fi
 mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\nexec uv run --script "%s/tools/%s/run.py" "$@"\n' "$REPO_DIR" "$TOOL" > "$HOME/.local/bin/$TOOL"
 chmod +x "$HOME/.local/bin/$TOOL"
+# the checkout, for runs outside it (loader.repo_root)
+mkdir -p "$HOME/.config/$TOOL"
+printf '%s\n' "$REPO_DIR" > "$HOME/.config/$TOOL/home"
 
 # `curl | sh` leaves stdin as the pipe: give the interactive picker the terminal
 [ -t 0 ] || exec </dev/tty
