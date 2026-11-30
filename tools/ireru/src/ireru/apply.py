@@ -344,7 +344,8 @@ def _host_packages(
         write_atomic(mise.config_dir / FRAGMENT, plan.text)
         if not plan.compiled.packages:
             break
-        with session.progress(f"applying {_host_label(plan.compiled.packages)}" + (" as a dry run" if dry_run else "")):
+        # Not live: mise's stdout reaches the terminal directly here (TEED), and a ticker would draw over it.
+        with session.Progress(f"applying {_host_label(plan.compiled.packages)}" + (" as a dry run" if dry_run else ""), live=False):
             applied = mise.packages_apply(dry_run=dry_run)
         if applied.code == 0:
             break
