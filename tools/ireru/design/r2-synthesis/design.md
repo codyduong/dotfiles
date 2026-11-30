@@ -54,7 +54,7 @@ This section is the spec. The types in Shape serve it. Every verb is the same on
 | macOS | same line | clone (git from Xcode CLT; stage0 stops and says so if absent), pinned mise | same |
 | Termux | `pkg install -y curl`, then the same line | `pkg install git mise uv python`; pins are floors there (`pkg` cannot pin) | `uv run --script ...` (system Python) |
 
-Files: `stage0/stage0.ps1` (about 45 lines of logic) and `stage0/stage0.sh` (about 40; one `case` arm per OS is the only
+Files: `bootstrap/stage0.ps1` (about 45 lines of logic) and `bootstrap/stage0.sh` (about 40; one `case` arm per OS is the only
 per-OS code outside the catalog). Neither knows a package, a group or a selection. After `apply`, `uv` is a mise tool (or
 a `pkg`) and the launcher `~/.local/bin/ireru` (written by stage0, one line) needs nothing else.
 
@@ -674,7 +674,7 @@ First pass, with the reviewers' verdict on each:
 15. **Fixture `host.lock` is the writer's output** (blank line after the header, codepoint order). Kept; F12 guards its
     line endings.
 16. **Termux `UV_PYTHON_PREFERENCE=only-system`** lives in the launcher and stage0, not in code. Kept; the launcher
-    lines in `run.py` now use `$HOME/dotfiles` as the packaging section says. The archived `stage0.sh` still lacks it.
+    lines in `run.py` now use `$HOME/dotfiles` as the packaging section says. `bootstrap/stage0.sh` still lacks it.
 17. **No `uv.lock`.** Kept; the pyproject comment no longer claims one.
 
 Fix pass, new deviations:

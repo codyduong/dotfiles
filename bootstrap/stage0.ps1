@@ -4,8 +4,8 @@
   Job: get git, a pinned mise and a pinned uv onto the machine, then hand over to ireru (Python, run by uv).
   It does not know a package list, a catalog, or a selection.
 
-    irm https://raw.githubusercontent.com/codyduong/dotfiles/main/bootstrap/stage0.ps1 -OutFile $env:TEMP\stage0.ps1
-    powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\stage0.ps1
+    irm https://raw.githubusercontent.com/codyduong/dotfiles/main/bootstrap/stage0.ps1 -OutFile $env:TEMP\s0.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\s0.ps1
 
   Several UAC prompts happen on a fresh machine (Git for Windows, later machine-scope winget installers). Accepted.
 #>
