@@ -8,7 +8,7 @@ rationale live there and in commit messages, not in a separate decision log.
 - **What it is:** a stdlib-only typed-Python catalog compiler in front of mise. It replaces `windows/scripts/install.ps1`
   (deleted in M6) and the PowerShell v1 under `windows/winstate/`, on Windows first, then Linux, macOS and Termux.
 - **Where:** branch `ireru`, worktree `~/dotfiles-ireru`. Local only, never pushed.
-- **Commits:** 58 on top of `main` (`git log main..ireru`), each round freshly reviewed. Rebased onto `main` on
+- **Commits:** 63 on top of `main` (`git log main..ireru`), each round freshly reviewed. Rebased onto `main` on
   2026-11-30. Merging to `main` is the user's call.
 - **Built:** the pure core (catalog parse, selection, compile to a mise conf.d fragment and a universe config, host-lock
   decisions, machine identity). Identity is frozen: a 6-hex keyed hash of the OS machine ID, or a random code where there
@@ -48,6 +48,24 @@ rationale live there and in commit messages, not in a separate decision log.
   The komorebi JSON patch is gone: the tracked `komorebi.json` sets `app_specific_configuration_path` through
   `$Env:USERPROFILE`, which komorebi 0.1.41 expands (`komorebi/src/core/pathext.rs`). README: stage0 one-liner, then
   `bootstrap.ps1 -skip` for the profile, and an ireru command table.
+- **User's calls (2026-11-30, in the sign-off doc):** merge later, through a PR; take the M4 defaults; exit 0 on a
+  withheld key; keep the machine-selection rule; Android later. Done on the branch, each its own commit:
+  - Dotfile edits taken back: komorebi.json (monitor UID, Rows layout), .wezterm.lua, PowerToys Run settings, and the
+    gh credential helper in .gitconfig (by name, not the MSI's path, so it survives the GitHub.cli uninstall). Not
+    taken: `~/.claude/settings.json`'s autoMode block, which describes a private repo; it stays `edited` here. The
+    four line-ending-only files and komorebi.json took the repo copy (backups in the session scratchpad).
+  - `windows/profile.ps1` bumped to 2.0.0, so the profile's update check flags the switch on every machine.
+  - ButteryTaskbar dropped (unused; ExplorerPatcher covers it). The Komorebi task XML runs pwsh 7, not 7-preview.
+    `scheduled-tasks` stays unselected on aae427: its task is registered there (Disabled), so the item's test passes.
+  - NVM joined `dedupe-winget-twins` (12 twins, as design.md M4 lists), in the same UAC batch.
+- **M4, rest:** the cargo duplicates and scoop were hand-installed here (install.ps1 never installed either), so they
+  are one-off commands for the user, not script items. The auto-mode classifier blocked `cargo uninstall`. Ten crates
+  have a mise copy (cargo-binstall, cargo-chef, cargo-wix, diesel_cli, emmylua_check, flamegraph, oxipng, ripgrep,
+  sea-orm-cli, stylua); hitokage, masir and pay-respects are local builds and stay. Scoop: zig and grpcurl are
+  duplicates; 7zip stays (the winget 7-Zip is not on PATH), openjdk stays (JAVA_HOME points at it, and mise's java is
+  17, not 23), and gcc, lua and lua-language-server have no catalog item. pyenv-win holds altair and pandas and a
+  thefuck that no longer imports on 3.12 (`imp`): the user decides. `mise which` resolves anything in `~/.cargo/bin`
+  (mise's rust tool owns it), so a cargo guard must look in `mise bin-paths` outside that directory instead.
 - **Not built:** `registry.py`; version orders other than dotted numbers (dpkg, rpm, prereleases read as unknown); a
   hand-install report for host packages; the PowerShell profile half of `bootstrap.ps1` (E2). M5's cache steps
   (`oh-my-posh init`, `zoxide init`) stay in `bootstrap.ps1`: they write into the profile's `components` and `aliases`
@@ -79,12 +97,12 @@ The cause is not known.
 
 ## Next
 
-1. User: install the pinned mise to `~/.local/bin` (stage0 step 2), rerun `ireru apply` and accept the UAC prompt, then
-   decide the rest of M4 (NVM, pyenv-win, scoop, cargo duplicates, winget `jdx.mise`).
-2. M5's check on aae427: `ireru status` shows no `edited`. The home `komorebi.json` was rewritten by the old patch, so
-   expect it to read `edited` once; take the repo copy.
-3. The profile half of `bootstrap.ps1` (E2 design call): move the profile copy, the `bootstrap` alias and the two caches
-   together, or keep them in `bootstrap.ps1` for good. `POSH_THEMES_PATH` still comes from the winget oh-my-posh
+1. User: install the pinned mise to `~/.local/bin` (stage0 step 2), rerun `ireru apply` and accept the UAC prompt
+   (four uninstalls), run the cargo and scoop removals, decide pyenv-win, then remove winget `jdx.mise`.
+2. The user reviews the PR. Their unpushed `main` commits sit under `ireru` (a branch on `origin/main` would deploy an
+   older `CLAUDE.md`), so the PR shows them until `main` is pushed.
+3. The profile half of `bootstrap.ps1` (E2 design call): the user leans to script items, pending answers on script
+   languages, platforms and idempotency (given in the PR). `POSH_THEMES_PATH` still comes from the winget oh-my-posh
    (`shell.toml` note).
 4. Delete `windows/winstate/` (v1) and M7 (the converter and `data/migrate`); remove pyenv-win if M4 left it.
 5. Run stage0 on a fresh Windows machine or VM.
