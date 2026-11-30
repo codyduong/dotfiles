@@ -28,6 +28,8 @@ local config = {
 	initial_cols = 120,
 	animation_fps = 15,
 	max_fps = 120,
+	-- also how late a tab title marquee step can land
+	status_update_interval = 20,
 	switch_to_last_active_tab_when_closing_tab = true,
 	tab_and_split_indices_are_zero_based = true,
 	tab_bar_at_bottom = true,
@@ -186,8 +188,24 @@ local tmuxPanes = {}
 local nvimPanes = {}
 -- suppress update notifier by storing the latest line and checking if it has changed
 local panesLogicalText = {}
--- increments for various tabIds
-local tabIncrements = {} -- key: tab_id(), value: 0->max_width of process - substring max
+-- scrolling titles for tabs too narrow to show them, key: tab_id, value: { start = ms, loop = bool, overflow, offset }
+local tabMarquees = {}
+-- the last two hover values format-tab-title got for each tab, key: tab_id, value: { older, newer }
+local tabHover = {}
+-- tabs that rang the bell since they were last active, key: tab_id, value: a key of ATTENTION
+local tabAttention = {}
+-- why an agent rang: ~/.claude/hooks/wezterm-attention.sh writes the state to a file named for its pane. A bell
+-- with no file (a shell, another program) shows as done.
+local ATTENTION_DIR = wezterm.home_dir .. "/.local/state/wezterm/attention/"
+local ATTENTION = {
+	-- M365Princess has no red or green: crimson and fern extend it, fern kept clear of the teal mode segment
+	blocked = { background = "#DA627D" }, -- blush: a prompt it can't get past without you
+	failed = { background = "#C0143C" }, -- crimson: the turn errored (rate limit, auth, server)
+	done = { background = "#3F8F4A" }, -- fern: your turn, nothing running
+	background = { foreground = "#3F8F4A" }, -- fern text: turn over, background work will wake it, no action needed
+}
+-- key: window_id, see redraw_tab_bar
+local tabBarFrames = {}
 
 -- last run for ease of tracking
 local lastRun = { "N/A", "", "" }
@@ -297,6 +315,47 @@ wezterm.on("window-config-reloaded", function(window, pane)
 	wezterm.log_info("Configuration reloaded!")
 end)
 
+local MARQUEE_STEP_MS = 100
+local MARQUEE_PAUSE_MS = 500
+
+local function now_ms()
+	return tonumber(wezterm.time.now():format("%s%.3f")) * 1000
+end
+
+-- cells a title has scrolled `elapsed` ms after it started: pause, one cell per step, then hold at the end, or with
+-- `loop` pause there and start over
+local function marquee_offset(elapsed, overflow, loop)
+	if loop then
+		elapsed = elapsed % (2 * MARQUEE_PAUSE_MS + overflow * MARQUEE_STEP_MS)
+	end
+	return math.min(overflow, math.max(0, (elapsed - MARQUEE_PAUSE_MS) // MARQUEE_STEP_MS))
+end
+
+-- a hover marquee outlives the hover (see format-tab-title), so only a still-hovered one counts
+local function marquee_due(window)
+	local now = now_ms()
+	for _, tab in ipairs(window:mux_window():tabs()) do
+		local marquee = tabMarquees[tab:tab_id()]
+		if
+			marquee ~= nil
+			and (marquee.loop or tabHover[tab:tab_id()][2])
+			and marquee_offset(now - marquee.start, marquee.overflow, marquee.loop) ~= marquee.offset
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- wezterm rebuilds the tab bar (calling format-tab-title) on events, not on a timer. Changing the status text is
+-- one such event, so flip the unused left status between two strings that both render as nothing. The flag is per
+-- window: an unchanged status is a no-op.
+local function redraw_tab_bar(window)
+	local id = window:window_id()
+	tabBarFrames[id] = not tabBarFrames[id]
+	window:set_left_status(tabBarFrames[id] and "\x1b[0m" or "")
+end
+
 local function tab_title(tab_info)
 	local title = tab_info.tab_title
 	-- if the tab title is explicitly set, take that
@@ -314,6 +373,12 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 	local title = tab_title(tab)
 	local foreground = nil
 	local background = nil
+
+	-- wezterm formats each tab twice per redraw: first with hover = false to measure it, then with the real hover. So
+	-- whether the previous redraw hovered this tab is the value from two calls back.
+	local hoverCalls = tabHover[tab.tab_id] or { false, false }
+	local hoveredBefore = hoverCalls[1]
+	tabHover[tab.tab_id] = { hoverCalls[2], hover }
 
 	local process = basename(title)
 	local muxTab = wezterm.mux.get_tab(tab.tab_id)
@@ -377,47 +442,52 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 		::continue::
 	end
 
+	if tab.is_active then
+		tabAttention[tab.tab_id] = nil
+	elseif tabAttention[tab.tab_id] then
+		local style = ATTENTION[tabAttention[tab.tab_id]] or ATTENTION.done
+		foreground = style.foreground or "#FFFFFF"
+		background = style.background or background
+	end
+
 	prefix = " " .. tab.tab_index + 1 .. ": " .. prefix
 	suffix = suffix .. " "
 
-	if not hover then
+	-- the active tab and a hovered tab show the full title, the rest only the process name
+	if not (hover or tab.is_active) then
 		title = process
 	end
 
-	local recalculated_max = max_width - (string.len(prefix) + string.len(suffix) + 1)
-	local truncated = string.sub(title, 1, 1 + recalculated_max)
-	local actually_truncated = truncated ~= title
-
-	if actually_truncated then
-		if not tabIncrements[tab.tab_id] then
-			tabIncrements[tab.tab_id] = {0, os.clock() * 1000}
+	-- a crowded tab bar can leave no room past the prefix
+	local width = math.max(1, max_width - wezterm.column_width(prefix) - wezterm.column_width(suffix))
+	local overflow = wezterm.column_width(title) - width
+	local marquee = tabMarquees[tab.tab_id]
+	if overflow <= 0 or not (hover or tab.is_active) then
+		-- the measuring call (hover = false) must not end a hover marquee
+		if marquee ~= nil and (marquee.loop or hover) then
+			tabMarquees[tab.tab_id] = nil
 		end
-		local tabIncrement = tabIncrements[tab.tab_id]
-		local incrementAdjusted = math.max(0, (tabIncrement[1] + 10))
-		if hover then
-			local current_time = os.clock() * 1000
-			local time_diff = current_time - tabIncrement[2];
-			-- 10 fps
-			if time_diff > 100 then
-				if recalculated_max + incrementAdjusted >= string.len(title) + 10 then
-					tabIncrements[tab.tab_id] = {0, os.clock()}
-				else
-					tabIncrements[tab.tab_id] = {tabIncrement[1] + 1, os.clock()}
-				end
-			end
-		end
-		truncated = string.sub(
-			title,
-			math.min(string.len(title) - recalculated_max, 1 + incrementAdjusted),
-			recalculated_max + incrementAdjusted
-		)
-		if recalculated_max + incrementAdjusted >= string.len(title) then
-			title = prefix .. truncated .. suffix
+		if overflow <= 0 then
+			title = prefix .. title .. suffix
 		else
-			title = prefix .. (string.sub(truncated, 1, -1) .. "…") .. suffix
+			title = prefix .. wezterm.truncate_right(title, width - 1) .. "…" .. suffix
 		end
 	else
-		title = prefix .. (actually_truncated and (string.sub(truncated, 1, -1) .. "…") or title) .. suffix
+		-- hovering plays the title once (hover off and on to replay), the active tab loops it
+		local loop = not hover
+		-- keep the clock when only the text changes: agents animate a spinner in their title
+		if marquee == nil or marquee.loop ~= loop or (hover and not hoveredBefore) then
+			marquee = { start = now_ms(), loop = loop }
+			tabMarquees[tab.tab_id] = marquee
+		end
+		local offset = marquee_offset(now_ms() - marquee.start, overflow, loop)
+		marquee.overflow = overflow
+		marquee.offset = offset
+		local shown = wezterm.truncate_left(title, wezterm.column_width(title) - offset)
+		if offset < overflow then
+			shown = wezterm.truncate_right(shown, width - 1) .. "…"
+		end
+		title = prefix .. shown .. suffix
 	end
 
 	-- title = " " .. (tab.tab_index == tab.tab_id and tab.tab_index or (tab.tab_index .. "#" .. tab.tab_id)) .. ": " .. title .. " "
@@ -617,6 +687,33 @@ wezterm.on("update-right-status", function(window, pane)
 	end
 
 	window:set_right_status(wezterm.format(cells))
+end)
+
+wezterm.on("update-status", function(window, pane)
+	if window:is_focused() and marquee_due(window) then
+		redraw_tab_bar(window)
+	end
+end)
+
+-- agents ring the bell when they stop or need input (the hooks in ~/.claude/settings.json). Every window gets this
+-- event; the one holding the pane takes the state file, so a later plain bell in that pane reads as done.
+wezterm.on("bell", function(window, pane)
+	local tab = pane:tab()
+	if tab == nil or tab:window():window_id() ~= window:window_id() then
+		return
+	end
+	local path = ATTENTION_DIR .. pane:pane_id()
+	local state = "done"
+	local file = io.open(path)
+	if file ~= nil then
+		state = file:read("a")
+		file:close()
+		os.remove(path)
+	end
+	if tab:tab_id() ~= window:active_tab():tab_id() then
+		tabAttention[tab:tab_id()] = state
+		redraw_tab_bar(window)
+	end
 end)
 
 wezterm.on("scroll-half-up", function(window, pane)
