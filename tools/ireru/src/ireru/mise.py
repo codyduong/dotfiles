@@ -67,7 +67,7 @@ class PkgState:
     found: Found  # manager and package as mise reports them; locks.installed_on keys them
     state: PkgStateName
     installed: bool
-    version: str | None  # `installed_version` verbatim, the string a pin must equal (S7); None when there is no such string
+    version: str | None  # `installed_version` verbatim, the string a pin must equal (S7); None when it is empty
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,10 +106,6 @@ _FAILED = re.compile(r"\b([a-z][a-z0-9-]*) install (\S+) failed with exit code: 
 # The exit code that means "No version found matching: <v>" (S8, measured for a fresh install and an upgrade). An
 # unpinned install that fails for another reason prints the same mise line with another code.
 _VERSION_GONE = {"winget": "0x8a150017"}
-
-# winget lists an installed entry that has no manifest version (Microsoft.WindowsSDK.10.0.28000) as `<`, `> 1.2` or
-# `Unknown`, and mise passes that on as `installed_version`: installed, but no version a pin could name.
-_NO_VERSION = re.compile(r"[<>].*|unknown", re.IGNORECASE)
 
 
 def config_dir(home: Path, environ: Mapping[str, str]) -> Path:
@@ -210,7 +206,7 @@ class Mise:
         for manager, body in raw.items():
             for p in body["packages"]:
                 have = str(p["installed_version"] or "")
-                version = None if not have or _NO_VERSION.fullmatch(have) else have
+                version = have or None
                 states.append(PkgState(Found(_kind(manager), PkgId(p["package"])), p["state"], bool(have), version))
         return tuple(states)
 

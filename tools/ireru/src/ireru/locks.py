@@ -102,10 +102,15 @@ def installed_on(
     desired: Desired, host: Host, rows: Iterable[tuple[Found, str | None]], order: ManagerOrder
 ) -> dict[LockKey, Installed]:
     """What the probe saw, keyed like the lock. Probe rows are unscoped (`apt:git`, a bare psgallery name) and may
-    differ in case where the manager ignores it; each lands on its desired package's scoped key."""
+    differ in case where the manager ignores it; each lands on its desired package's scoped key.
+
+    A version that does not start with a digit is no version: winget lists an entry with no manifest version
+    (Microsoft.WindowsSDK.10.0.28000) as `<`, `> 1.2` or `Unknown`. Such a package is installed, and nothing records
+    it in env/host.lock."""
     out: dict[LockKey, Installed] = {}
-    for found, version in rows:
+    for found, raw in rows:
         key = key_of(desired, host, found)
+        version = raw if raw is not None and raw[:1].isdigit() else None
         if key is not None:
             out[key] = Installed(version, _unknown if version is None else partial(order, found.kind, version))
     return out

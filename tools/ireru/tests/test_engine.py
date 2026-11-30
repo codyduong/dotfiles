@@ -286,7 +286,7 @@ def test_apply_adopts_what_is_installed_retries_a_gone_pin_and_records_first_sig
     assert (config / "mise.lock").read_bytes() == (machine.repo / "env" / "mise.lock").read_bytes()
 
 
-@pytest.mark.parametrize("listed", ["<", "> 24.0", "Unknown"])
+@pytest.mark.parametrize("listed", ["<", "> 24.0", "Unknown", "v25.01"])
 def test_a_package_winget_lists_with_no_version_is_adopted_and_never_recorded(
     machine: Machine, capsys: pytest.CaptureFixture[str], listed: str
 ) -> None:
