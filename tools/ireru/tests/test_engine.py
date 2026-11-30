@@ -275,6 +275,7 @@ def test_apply_adopts_what_is_installed_retries_a_gone_pin_and_records_first_sig
         "refresh PATH",
         "exec meslo-font/test",
         "exec meslo-font/run",
+        "refresh PATH",
         "exec meslo-font/test",
     ]
     lock = tomllib.loads((machine.repo / "env" / "host.lock").read_text(encoding="utf-8"))["accepted"]

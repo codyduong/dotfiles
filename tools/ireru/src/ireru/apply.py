@@ -444,7 +444,7 @@ def _scripts(ctx: Context, mise: Mise, scripts: Sequence[str], problems: list[st
             print(f"script {sid}: done; reboot to finish")
         elif code != 0:
             problems.append(f"script {sid}: run exited {code}")
-        elif mise.exec(_script_argv(ctx, sid, "test")) != 0:
+        elif not _test(ctx, mise, sid):
             problems.append(f"script {sid}: ran, but its test still fails")
         else:
             print(f"script {sid}: done")
