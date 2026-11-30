@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import re
+import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+import pytest
+
 from ireru.compile import NativeReq
 from ireru.kinds import Kind
 from ireru.locks import Install, Latest, Pinned
-from ireru.native import MANAGERS, Outcome, PkgManager, PsGallery
+from ireru.native import Outcome, PkgManager, PsGallery
 from ireru.tomlw import TomlValue
 
 PWSH = ["pwsh", "-NoProfile", "-NonInteractive", "-Command"]
@@ -33,7 +37,10 @@ class FakeGallery:
             return subprocess.CompletedProcess(argv, 0, "\n".join(rows) + "\n", "")
         if "Install-PSResource" in script or "Update-PSResource" in script:
             verb = "Install" if "Install-PSResource" in script else "Update"
-            self.installs.append({"verb": verb, **{k.removeprefix("IRERU_PSRESOURCE"): v for k, v in env.items()}})
+            self.installs.append(
+                {"verb": verb, "name": name}
+                | {k: env[f"IRERU_PSRESOURCE_{k.upper()}"] for k in ("version", "prerelease") if f"IRERU_PSRESOURCE_{k.upper()}" in env}
+            )
             if self.refuse is not None:
                 return subprocess.CompletedProcess(argv, 1, "", f"{verb}-PSResource: {self.refuse}\n")
             self.modules.setdefault(name, []).append(env.get("IRERU_PSRESOURCE_VERSION") or "9.0.0")
@@ -59,7 +66,7 @@ def test_a_hand_pin_that_is_installed_runs_nothing() -> None:
 def test_a_pin_installs_beside_a_newer_version() -> None:
     fake = FakeGallery({"PSFzf": ["2.7.0"]})
     assert PsGallery(fake).apply(req("PSFzf", Pinned("2.5.22", retry_unpinned=True))) == Outcome(True, "2.5.22", "installed")
-    assert fake.installs == [{"verb": "Install", "": "PSFzf", "_VERSION": "2.5.22", "_PRERELEASE": ""}]
+    assert fake.installs == [{"verb": "Install", "name": "PSFzf", "version": "2.5.22", "prerelease": ""}]
     assert fake.modules == {"PSFzf": ["2.7.0", "2.5.22"]}
 
 
@@ -76,9 +83,9 @@ def test_prerelease_comes_from_the_catalog_option_or_the_version_string() -> Non
     assert gallery.apply(req("PSReadLine", Pinned("2.4.0-beta0", retry_unpinned=True))) == Outcome(True, "2.4.0-beta0", "installed")
     assert gallery.apply(req("posh-git", Latest("no-entry"))) == Outcome(True, "9.0.0", "installed")
     assert fake.installs == [
-        {"verb": "Install", "": "alias-tips", "_VERSION": "", "_PRERELEASE": "1"},
-        {"verb": "Install", "": "PSReadLine", "_VERSION": "2.4.0-beta0", "_PRERELEASE": "1"},
-        {"verb": "Install", "": "posh-git", "_VERSION": "", "_PRERELEASE": ""},
+        {"verb": "Install", "name": "alias-tips", "version": "", "prerelease": "1"},
+        {"verb": "Install", "name": "PSReadLine", "version": "2.4.0-beta0", "prerelease": "1"},
+        {"verb": "Install", "name": "posh-git", "version": "", "prerelease": ""},
     ]
 
 
@@ -91,8 +98,10 @@ def test_a_failed_install_reports_the_cmdlet_error() -> None:
 
 def test_upgrade_updates_and_reads_back_the_newest() -> None:
     fake = FakeGallery({"posh-git": ["1.1.0"]})
-    assert PsGallery(fake).upgrade("posh-git") == Outcome(True, "9.0.0", "upgraded")
-    assert fake.installs == [{"verb": "Update", "": "posh-git"}]
+    gallery = PsGallery(fake)
+    assert gallery.upgrade("posh-git") == Outcome(True, "9.0.0", "upgraded")
+    assert gallery.upgrade("posh-git") == Outcome(True, "9.0.0", "already the newest")
+    assert fake.installs == [{"verb": "Update", "name": "posh-git"}, {"verb": "Update", "name": "posh-git"}]
 
 
 @dataclass
@@ -129,11 +138,17 @@ def test_pkg_installs_what_is_missing_and_leaves_the_rest() -> None:
 def test_pkg_cannot_pin_and_reports_a_failed_install() -> None:
     fake = FakeTermux({"git": "2.47.1"}, fail=True)
     pkg = PkgManager(fake)
+    assert pkg.apply(NativeReq(Kind.PKG, "git", Pinned("2.47.1", retry_unpinned=False), {})) == Outcome(
+        True, "2.47.1", "already installed"
+    )
     assert pkg.apply(NativeReq(Kind.PKG, "git", Pinned("2.40", retry_unpinned=False), {})) == Outcome(
         False, "2.47.1", "pkg keeps only the newest build; it cannot install 2.40"
     )
     assert pkg.apply(NativeReq(Kind.PKG, "nope", Latest("rolling"), {})) == Outcome(False, None, "E: Unable to locate package nope")
 
 
-def test_each_native_kind_has_its_manager() -> None:
-    assert {k: type(m) for k, m in MANAGERS.items()} == {Kind.PKG: PkgManager, Kind.PSGALLERY: PsGallery}
+@pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs pwsh")
+def test_the_real_pwsh_lists_installed_modules_read_only() -> None:
+    """The PowerShell text itself, against this machine: it parses, and every version reads as one."""
+    for name, version in PsGallery().installed().items():
+        assert re.fullmatch(r"\d+(\.\d+){1,3}(-[0-9A-Za-z.]+)?", version), (name, version)

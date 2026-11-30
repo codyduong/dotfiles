@@ -80,7 +80,7 @@ def _load_manifest(path: Path) -> dict[str, str]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     if raw.get("version") != _MANIFEST_VERSION:
         raise ValueError(f"{path}: deployed.json version {raw.get('version')!r} is not {_MANIFEST_VERSION}")
-    return {str(k): str(v) for k, v in raw.get("copied", {}).items()}
+    return dict(raw["copied"])
 
 
 def _copy_atomic(src: Path, dst: Path) -> None:
@@ -150,10 +150,7 @@ def summary(report: DeployReport, home: Path) -> list[str]:
     """What `apply` prints: the counts, then each kept path, `~`-relative where it can be."""
 
     def shown(p: Path) -> str:
-        try:
-            return "~/" + p.relative_to(home).as_posix()
-        except ValueError:
-            return str(p)
+        return "~/" + p.relative_to(home).as_posix() if p.is_relative_to(home) else str(p)
 
     lines = [f"dotfiles: {report.copied} copied, {report.linked} linked, {report.unchanged} unchanged"]
     lines += [f"  edited   {shown(p)}  (kept; copying it into the checkout is up to you)" for p in report.edited_here]

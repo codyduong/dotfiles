@@ -161,8 +161,25 @@ def test_the_real_windows_dotfiles_item_deploys_into_an_empty_home(tmp_path: Pat
     assert {r.mode for r in compiled.deploy} == {COPY}
     home = tmp_path / "home"
     report = deploy(compiled.deploy, REPO, home, home / ".config" / "ireru" / "deployed.json", dry_run=True)
-    planned = {p.relative_to(home).as_posix() for p in plan(compiled.deploy, REPO, home)}
+    planned = plan(compiled.deploy, REPO, home)
     assert (report.copied, report.edited_here, report.blocked) == (len(planned), (), ())
-    assert {".gitconfig", ".claude/CLAUDE.md", "AppData/Local/Microsoft/PowerToys/Keyboard Manager/default.json"} <= planned
-    assert [p for p in planned if p.endswith(".md")] == [".claude/CLAUDE.md"]
+    assert home / ".gitconfig" in planned
+    assert [src for src, _ in planned.values() if ".files" in src.parts and src.suffix == ".md"] == []
     assert not home.exists()
+
+
+def test_a_parent_that_is_a_file_blocks_the_files_under_it(repo: Path, tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "AppData").write_text("a file, not a directory\n", encoding="utf-8")
+    report = run(repo, home)
+    assert (report.copied, report.blocked) == (2, (home / "AppData" / "Local" / "app" / "settings.json",))
+
+
+def test_a_manifest_of_another_version_is_refused(repo: Path, tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    manifest = home / ".config" / "ireru" / "deployed.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"version": 2, "copied": {}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="deployed.json version 2 is not 1"):
+        run(repo, home)

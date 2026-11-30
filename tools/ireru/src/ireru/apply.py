@@ -690,10 +690,7 @@ def _interactive() -> bool:
     import ctypes
     import msvcrt
 
-    try:
-        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
-    except (OSError, ValueError):  # no file descriptor behind it (io.UnsupportedOperation is both): trust isatty
-        return True
+    handle = msvcrt.get_osfhandle(sys.stdin.fileno())
     return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_ulong())))
 
 
@@ -726,18 +723,18 @@ def _known(cat: Catalog, ref: Ref) -> bool:
 
 def _refs(ctx: Context, texts: Sequence[str]) -> tuple[Ref, ...] | None:
     """`lazygit` or `group:cli`, each checked against the catalog. None after printing every unknown one."""
-    refs = tuple(parse_ref(t) for t in texts)
-    unknown = [t for t, r in zip(texts, refs) if not _known(ctx.catalog, r)]
-    for text in unknown:
-        if text.startswith("group:"):
-            print(f"error: no group `{text[6:]}`: groups are the files in env/catalog/", file=sys.stderr)
+    refs = tuple(dict.fromkeys(parse_ref(t) for t in texts))
+    unknown = [r for r in refs if not _known(ctx.catalog, r)]
+    for ref in unknown:
+        if isinstance(ref, GroupRef):
+            print(f"error: no group `{ref.group}`: groups are the files in env/catalog/", file=sys.stderr)
         else:
-            print(f"error: `{text}` is not in the catalog: add it to a file in env/catalog/, then run `ireru lock`", file=sys.stderr)
+            print(f"error: `{ref.item}` is not in the catalog: add it to a file in env/catalog/, then run `ireru lock`", file=sys.stderr)
     return None if unknown else refs
 
 
 def _items(cat: Catalog, refs: Sequence[Ref]) -> frozenset[ItemId]:
-    return frozenset(selected(cat, Selection(None, (), tuple(refs), (), None)))
+    return frozenset(selected(cat, Selection(machine=None, presets=(), add=tuple(refs), skip=(), lock_mode=None)))
 
 
 def use(ctx: Context, refs: Sequence[str]) -> Exit:
@@ -850,7 +847,8 @@ def init(ctx: Context) -> Exit:
     addons = [g for g in cat.groups if g not in in_presets and g in here]
     chosen: list[str] = [r.group for r in sel.add if isinstance(r, GroupRef) and r.group in addons]
     presets: tuple[str, ...] = sel.presets or (next(iter(cat.presets)),)
-    if interactive := _interactive():
+    seen = Seen(ctx.seen.offered | {i.id for i in cat.items.values() if i.sources_for(ctx.host)})
+    if _interactive():
         _listing("Presets:", [f"{p.id} ({'+' if p.extends else ''}{' '.join(p.groups)})" for p in cat.presets.values()])
         presets = _pick("Presets", presets, list(cat.presets))
         if addons:
@@ -858,18 +856,17 @@ def init(ctx: Context) -> Exit:
             chosen = list(_pick("Add", chosen, addons))
     elif sel_path.exists():
         print(f"not a terminal: kept {_shown(ctx, sel_path)}")
+        _save(ctx, None, seen)
+        return Exit.OK
     else:
         print(f"not a terminal: picked preset `{presets[0]}`, the first in env/presets.toml (rerun `ireru init` in a terminal to choose)")
     others = tuple(r for r in sel.add if not (isinstance(r, GroupRef) and r.group in addons))
     new = replace(sel, presets=tuple(PresetId(p) for p in presets), add=(*others, *(GroupRef(GroupId(g)) for g in chosen)))
-    seen = Seen(ctx.seen.offered | {i.id for i in cat.items.values() if i.sources_for(ctx.host)})
-    if not interactive and sel_path.exists():
-        new = sel
     changed = not sel_path.exists() or (set(new.presets), set(new.add)) != (set(sel.presets), set(sel.add))
     _save(ctx, new if changed else None, seen)
     if changed:
         where = "this machine only" if sel_path.is_relative_to(ctx.state_dir) else "tracked: review, then commit"
         print(f"wrote {_shown(ctx, sel_path)}   ({where}; offered items are recorded in seen.toml)")
-    elif interactive:
+    else:
         print(f"unchanged: {_shown(ctx, sel_path)}")
     return Exit.OK

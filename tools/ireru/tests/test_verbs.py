@@ -5,6 +5,7 @@ running the tests."""
 from __future__ import annotations
 
 import io
+import os
 import shutil
 import tomllib
 from dataclasses import replace
@@ -21,22 +22,6 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SELECTION_HEADER = (
     "# Machine selection, rewritten whole by `ireru init`, `ireru use` and `ireru skip`: comments are not kept.\n\n"
 )
-
-
-class Terminal:
-    """A stdin a person types into: `input()` reads it line by line."""
-
-    def __init__(self, typed: str) -> None:
-        self._typed = io.StringIO(typed)
-
-    def isatty(self) -> bool:
-        return True
-
-    def readline(self) -> str:
-        return self._typed.readline()
-
-    def fileno(self) -> int:
-        return self._typed.fileno()  # raises, as any stdin with no file descriptor behind it does
 
 
 @pytest.fixture
@@ -66,7 +51,9 @@ def context(*, read_code: bool = True) -> Context:
 
 
 def typing(monkeypatch: pytest.MonkeyPatch, *lines: str) -> None:
-    monkeypatch.setattr("sys.stdin", Terminal("".join(f"{line}\n" for line in lines)))
+    """A person at a terminal: `input()` reads these lines from stdin."""
+    monkeypatch.setattr("ireru.apply._interactive", lambda: True)
+    monkeypatch.setattr("sys.stdin", io.StringIO("".join(f"{line}\n" for line in lines)))
 
 
 def state(home: Path, name: str) -> str:
@@ -115,9 +102,12 @@ def test_rerunning_init_offers_the_current_choice_and_keeps_other_adds(
 
 
 def test_init_off_a_terminal_takes_the_first_preset_then_keeps_the_file(
-    home: Path, capsys: pytest.CaptureFixture[str]
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert verbs.init(context(read_code=False)) is Exit.OK
+    with open(os.devnull, encoding="utf-8") as null:  # Windows calls NUL a tty: the console check must see through it
+        monkeypatch.setattr("sys.stdin", null)
+        assert verbs.init(context(read_code=False)) is Exit.OK
+    monkeypatch.setattr("sys.stdin", io.StringIO())
     assert capsys.readouterr().out.splitlines()[2:] == [
         "not a terminal: picked preset `base`, the first in env/presets.toml (rerun `ireru init` in a terminal to choose)",
         "wrote ~/.config/ireru/selection.toml   (this machine only; offered items are recorded in seen.toml)",
@@ -130,8 +120,8 @@ def test_init_off_a_terminal_takes_the_first_preset_then_keeps_the_file(
 
 
 def test_use_selects_lifts_a_skip_and_records_the_offer(laptop: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert verbs.use(context(), ["zig", "group:creative"]) is Exit.OK
-    assert capsys.readouterr().out == "use zig group:creative: wrote ~/.config/ireru/selection.toml\n`ireru apply` installs it\n"
+    assert verbs.use(context(), ["zig", "group:creative", "zig"]) is Exit.OK
+    assert capsys.readouterr().out == "use zig group:creative zig: wrote ~/.config/ireru/selection.toml\n`ireru apply` installs it\n"
     assert state(laptop, "selection.toml") == SELECTION_HEADER + (
         'add = ["group:3d-printing", "group:creative", "lazygit", "zig"]\npresets = ["workstation"]\nskip = ["chrome"]\n'
     )

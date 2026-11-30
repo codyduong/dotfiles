@@ -35,7 +35,7 @@ class NativeManager(Protocol):
 
 
 # argv, extra environment -> the finished process (text, never raises on a non-zero exit)
-Run = Callable[[Sequence[str], Mapping[str, str]], "subprocess.CompletedProcess[str]"]
+Run = Callable[[Sequence[str], Mapping[str, str]], subprocess.CompletedProcess[str]]
 
 
 def run_process(argv: Sequence[str], env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
@@ -77,7 +77,9 @@ class PkgManager:
     def apply(self, req: NativeReq) -> Outcome:
         have = self.installed().get(req.id)
         if (version := _wanted(req.request)) is not None:
-            return Outcome(have == version, have, f"pkg keeps only the newest build; it cannot install {version}")
+            if have == version:
+                return Outcome(True, have, "already installed")
+            return Outcome(False, have, f"pkg keeps only the newest build; it cannot install {version}")
         if have is not None:
             return Outcome(True, have, "already installed")
         return self._install(req.id)
@@ -148,7 +150,7 @@ class PsGallery:
         return out
 
     def _of(self, name: str) -> list[str]:
-        return [v for found, vs in self._versions(name).items() if found.casefold() == name.casefold() for v in vs]
+        return [v for vs in self._versions(name).values() for v in vs]
 
     def installed(self) -> Mapping[str, str]:
         """The newest installed version of each module: the one `Import-Module` loads."""
@@ -171,11 +173,12 @@ class PsGallery:
         return Outcome(True, got, "installed")
 
     def upgrade(self, pkg: str) -> Outcome:
+        before = _newest(self._of(pkg))
         proc = self._pwsh(_PS_UPDATE, {"IRERU_PSRESOURCE": pkg})
         after = _newest(self._of(pkg))
         if proc.returncode != 0 or after is None:
             return Outcome(False, after, _failure(proc))
-        return Outcome(True, after, "upgraded")
+        return Outcome(True, after, "upgraded" if after != before else "already the newest")
 
 
 MANAGERS: Mapping[Kind, NativeManager] = {m.kind: m for m in (PkgManager(), PsGallery())}
