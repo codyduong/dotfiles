@@ -1,0 +1,7 @@
+# An add-on, in no preset (`ireru use group:ssh-server`): a machine that accepts SSH logins is a per-machine choice.
+
+description = "OpenSSH Server: key-only logins, reachable from the home network and its VPN only"
+
+[openssh-server]
+windows = "script:openssh-server"
+note = "Windows capability + tracked sshd_config + a firewall rule scoped to home addresses; elevates (one UAC prompt)"

@@ -1,0 +1,2 @@
+# Public keys allowed to log in over SSH, one per line. Installed by env/scripts/openssh-server with an ACL of
+# Administrators and SYSTEM only, which Windows OpenSSH requires.
