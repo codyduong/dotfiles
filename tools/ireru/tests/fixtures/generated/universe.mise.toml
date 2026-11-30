@@ -6,6 +6,9 @@ min_version = { hard = "2026.11.12" }
 [settings]
 lockfile_platforms = ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64", "android-arm64"]
 
+[settings.npm]
+package_manager = "npm"
+
 [tools]
 "aqua:LGUG2Z/komorebi" = { version = "latest", os = ["windows"] }
 "aqua:neovim/neovim" = { version = "latest", os = ["windows"] }
