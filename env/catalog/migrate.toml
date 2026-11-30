@@ -1,0 +1,8 @@
+# One-shot cleanup for a machine moving from install.ps1 to ireru (design.md M4). In no preset: `ireru use group:migrate`.
+# Delete this file and env/scripts/dedupe-winget-twins/ once no machine needs them (design.md M7).
+
+description = "Remove install.ps1-era duplicates that mise now provides"
+
+[dedupe-winget-twins]
+note = "uninstalls each winget twin only when `mise which` resolves its replacement; NVM, pyenv-win, scoop and winget mise are not in it"
+windows = "script:dedupe-winget-twins"
