@@ -105,8 +105,15 @@ The cause is not known.
 3. The profile half of `bootstrap.ps1` (E2 design call): the user leans to script items, pending answers on script
    languages, platforms and idempotency (given in the PR). `POSH_THEMES_PATH` still comes from the winget oh-my-posh
    (`shell.toml` note).
-4. Delete `windows/winstate/` (v1) and M7 (the converter and `data/migrate`); remove pyenv-win if M4 left it.
+4. PATH length (user's call): a tool started through a mise shim gets every tool's bin directory, about 4,900
+   characters for 83 tools, and with an ordinary base PATH that crosses the 8191 cmd.exe accepts (mise warns). The
+   profile now prepends only the shims directory, which fixes the shell but not shim-started tools. The fix mise
+   documents is a short `MISE_INSTALLS_DIR`, set as a user environment variable by a script item next to
+   `mise-shims-path`. It needs every tool reinstalled. M7 is done: `windows/winstate/` and the converter are deleted.
 5. Run stage0 on a fresh Windows machine or VM.
+
+On aae427, `~/.local/bin/ireru.cmd` and `~/.config/ireru/home` point at this worktree; repoint both at `~/dotfiles`
+after the merge.
 
 ## Open user decisions
 
