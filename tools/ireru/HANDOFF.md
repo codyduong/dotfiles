@@ -8,7 +8,7 @@ rationale live there and in commit messages, not in a separate decision log.
 - **What it is:** a stdlib-only typed-Python catalog compiler in front of mise. It replaces `windows/scripts/install.ps1`
   (deleted in M6) and the PowerShell v1 under `windows/winstate/`, on Windows first, then Linux, macOS and Termux.
 - **Where:** branch `ireru`, worktree `~/dotfiles-ireru`. Local only, never pushed.
-- **Commits:** 63 on top of `main` (`git log main..ireru`), each round freshly reviewed. Rebased onto `main` on
+- **Commits:** see `git log main..ireru`, each round freshly reviewed. Rebased onto `main` on
   2026-11-30. Merging to `main` is the user's call.
 - **Built:** the pure core (catalog parse, selection, compile to a mise conf.d fragment and a universe config, host-lock
   decisions, machine identity). Identity is frozen: a 6-hex keyed hash of the OS machine ID, or a random code where there
@@ -57,7 +57,8 @@ rationale live there and in commit messages, not in a separate decision log.
   - `windows/profile.ps1` bumped to 2.0.0, so the profile's update check flags the switch on every machine.
   - ButteryTaskbar dropped (unused; ExplorerPatcher covers it). The Komorebi task XML runs pwsh 7, not 7-preview.
     `scheduled-tasks` stays unselected on aae427: its task is registered there (Disabled), so the item's test passes.
-  - NVM joined `dedupe-winget-twins` (12 twins, as design.md M4 lists), in the same UAC batch.
+  - NVM is not in `dedupe-winget-twins`: its uninstall deletes NVM's Node versions with their global packages, which a
+    `mise which node` guard cannot see. On aae427 it holds only npm and corepack; removing it is a user command.
 - **M4, rest:** the cargo duplicates and scoop were hand-installed here (install.ps1 never installed either), so they
   are one-off commands for the user, not script items. The auto-mode classifier blocked `cargo uninstall`. Ten crates
   have a mise copy (cargo-binstall, cargo-chef, cargo-wix, diesel_cli, emmylua_check, flamegraph, oxipng, ripgrep,
@@ -98,7 +99,7 @@ The cause is not known.
 ## Next
 
 1. User: install the pinned mise to `~/.local/bin` (stage0 step 2), rerun `ireru apply` and accept the UAC prompt
-   (four uninstalls), run the cargo and scoop removals, decide pyenv-win, then remove winget `jdx.mise`.
+   (three uninstalls), run the NVM, cargo and scoop removals, decide pyenv-win, then remove winget `jdx.mise`.
 2. The user reviews the PR. Their unpushed `main` commits sit under `ireru` (a branch on `origin/main` would deploy an
    older `CLAUDE.md`), so the PR shows them until `main` is pushed.
 3. The profile half of `bootstrap.ps1` (E2 design call): the user leans to script items, pending answers on script
