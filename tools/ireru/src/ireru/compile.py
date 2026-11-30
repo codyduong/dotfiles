@@ -191,8 +191,10 @@ LOCK = Path("mise.lock")
 _NPM: Doc = {("settings", "npm"): {"package_manager": "npm"}}
 
 
-def render_machine(c: Compiled, *, min_mise: str, selection_label: str) -> str:
-    doc: dict[tuple[str, ...], Mapping[str, TomlValue]] = {(): {"min_version": {"hard": min_mise}}, **_NPM}
+def render_machine(c: Compiled, *, min_mise: str | None, selection_label: str) -> str:
+    """`min_mise` None leaves out the hard version floor: the probe's temp fragment must be readable by a mise older
+    than the pin, which apply is about to update."""
+    doc: dict[tuple[str, ...], Mapping[str, TomlValue]] = {**({(): {"min_version": {"hard": min_mise}}} if min_mise else {}), **_NPM}
     if c.tools:
         doc[("tools",)] = {k: _tool_value(d) for k, d in c.tools.items()}
     if c.packages:

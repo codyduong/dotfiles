@@ -207,13 +207,14 @@ def _plan(
 
 def _probe(ctx: Context, mise: Mise, managers: Managers, desired: Desired) -> dict[LockKey, Installed]:
     """What is installed of this machine's host packages, whatever the deployed fragment says. mise reports only the
-    packages its config names, so the probe stages a fragment that names each one at `latest`."""
+    packages its config names, so the probe stages a fragment that names each one at `latest`. That fragment has no
+    `min_version` floor: apply probes before it updates mise, and a mise older than the pin refuses a config with one."""
     latest: dict[LockKey, Request] = {lock_key(pkg, ctx.host): Latest("no-entry") for _, pkg in host_packages(desired)}
     probe = compile_machine(desired, ctx.host, latest, ctx.cfg.plugins)
     rows: list[tuple[Found, str | None]] = [*_native_rows(desired, managers)]
     if probe.packages:
         with tempfile.TemporaryDirectory(prefix="ireru-probe-") as tmp:
-            write_atomic(Path(tmp) / FRAGMENT, render_machine(probe, min_mise=ctx.cfg.mise, selection_label="probe"))
+            write_atomic(Path(tmp) / FRAGMENT, render_machine(probe, min_mise=None, selection_label="probe"))
             rows += [(s.found, s.version) for s in mise.staged(Path(tmp)).packages_status() if s.installed]
     return installed_on(desired, ctx.host, rows)
 

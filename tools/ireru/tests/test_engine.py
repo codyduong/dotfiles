@@ -31,9 +31,14 @@ from ireru.select import offer
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in version.split("."))
+
+
 class FakeMise:
     """The mise CLI as the spikes saw it: reads the fragment in the config dir it is pointed at; winget stops its batch
-    at the first version it cannot find (S8); `install` needs `--locked` and a lock beside the fragment (S3)."""
+    at the first version it cannot find (S8); `install` needs `--locked` and a lock beside the fragment (S3); a config
+    whose `min_version.hard` is above the running mise is refused, as mise 2026.11.14 does."""
 
     def __init__(self) -> None:
         self.version = "2026.11.12"
@@ -51,6 +56,9 @@ class FakeMise:
         fragment = tomllib.loads((config / FRAGMENT).read_text(encoding="utf-8")) if (config / FRAGMENT).exists() else {}
         packages: dict[str, str] = fragment.get("bootstrap", {}).get("packages", {})
         tools: dict[str, object] = fragment.get("tools", {})
+        floor = str(fragment.get("min_version", {}).get("hard", "0"))
+        if args[:1] not in (["--version"], ["self-update"]) and _numbers(floor) > _numbers(self.version):
+            return Ran(1, "", f"mise ERROR mise version {floor} is required, but you are using {self.version}\n")
         match args:
             case ["exec", "--", "pwsh", "-NoProfile", "-NonInteractive", "-File", script]:
                 assert env["MISE_EXEC_AUTO_INSTALL"] == "0" and env["MISE_LOCKED"] == "1"

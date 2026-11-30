@@ -950,7 +950,8 @@ departs from the sections above, this section wins.
 - **The probe.** mise reports only the packages its config names, so `apply`, `status`, `lock --accept` and `upgrade` read
   installed versions through a fragment staged in a temp config dir that names every host package at `latest`. Installed
   rows read `installed` and are adopted. `apply --dry-run` stages its whole config there too and writes nothing under
-  `~/.config/mise`.
+  `~/.config/mise`. The probe fragment carries no `min_version` floor: apply probes before it updates mise, and a mise
+  older than the pin refuses a config that has one. The deployed fragment keeps the floor.
 - **A pin that will not install.** Graft 1's probe-before-pin (`winget show`) is not built. `apply` applies the batch; when
   mise names a failed pin with winget's "No version found" code (`winget install <Id> failed with exit code:
   0x8a150017`, S8), that key goes to the `unoffered` policy through `probe_before_pin` and the batch reruns. Each round
