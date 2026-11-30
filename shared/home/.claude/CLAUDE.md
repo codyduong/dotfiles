@@ -53,7 +53,7 @@ How I want you to operate across projects (project configs refine these):
   - **What is happening/happened:** the current state in one line.
   - **What is next (goal):** the next step and the outcome it serves.
   - **Tab:** my next action in at most 24 characters, plain text, for the terminal tab
-    (e.g. `approve PR #102`, `nothing: CI running`). A hook copies it to the tab bar.
+    (e.g. `approve PR #102`, `nothing: CI running`). On Windows a hook copies it to the WezTerm tab.
 - **Define what you reference where you reference it.** Never use a label, ID or shorthand
   (e.g. a finding code like "M1") unless it is defined in the same paragraph or the one
   right before it. I will not scroll up to decode it.

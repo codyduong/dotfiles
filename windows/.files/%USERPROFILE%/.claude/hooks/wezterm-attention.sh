@@ -15,12 +15,15 @@ if [[ $state == stop ]]; then
 	[[ $input =~ $pending ]] && state=background || state=done
 	# The footer comes last, so take the last field. Inside the JSON string a newline is the two characters \n and the
 	# string ends at a quote, so the field ends at the first backslash or quote (an escaped quote cuts it short).
-	if [[ $input == *'**Tab:**'* ]]; then
-		tab=${input##*'**Tab:**'}
-		tab=${tab%%[\\\"]*}
+	# grep, because bash's ${input##*pattern} takes seconds on a 100 KB reply.
+	tab=$(grep -o '\*\*Tab:\*\*[^\\"]*' <<<"$input" | tail -n 1)
+	if [[ -n $tab ]]; then
+		tab=${tab#'**Tab:**'}
 		tab=${tab//\`/}
 		tab=${tab#"${tab%%[![:space:]]*}"}
 		tab=${tab%"${tab##*[![:space:]]}"}
+		# the field is at most 24 characters; anything this long is prose that mentions **Tab:**, not the footer
+		((${#tab} <= 60)) || tab=
 	fi
 fi
 

@@ -194,7 +194,8 @@ local tabMarquees = {}
 local tabHover = {}
 -- tabs that rang the bell since they were last active, key: tab_id, value: a key of ATTENTION
 local tabAttention = {}
--- the agent's next action from its "**Tab:**" footer field, shown while the tab has attention, key: tab_id
+-- the agent's next action from its "**Tab:**" footer field, shown while the tab has attention, key: tab_id, value:
+-- { pane_id = the agent's pane (its title is the goal), text = shorthand next action }
 local tabNext = {}
 -- why an agent rang: ~/.claude/hooks/wezterm-attention.sh writes the state to a file named for its pane, and on a
 -- stop the Tab field on a second line. A bell with no file (a shell, another program) shows as done.
@@ -388,7 +389,9 @@ local function shorthand(text)
 	end
 	text = " " .. text .. " "
 	for _, pair in ipairs(SHORTHAND_WORDS) do
-		text = text:gsub("([%s(])" .. pair[1] .. "([%s,.;:!?)])", "%1" .. pair[2] .. "%2")
+		for _, word in ipairs({ pair[1], (pair[1]:gsub("^%l", string.upper)) }) do
+			text = text:gsub("([%s(])" .. word .. "([%s,.;:!?)])", "%1" .. pair[2] .. "%2")
+		end
 	end
 	return text:sub(2, -2)
 end
@@ -510,12 +513,15 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 
 	-- a crowded tab bar can leave no room past the prefix
 	local width = math.max(1, max_width - wezterm.column_width(prefix) - wezterm.column_width(suffix))
-	-- a tab waiting on you shows its goal (the agent's title) and its next action; hovering scrolls the whole line
+	-- a tab waiting on you shows its goal (the agent pane's title, which need not be the active split) and its next
+	-- action; hovering scrolls the whole line. ▸ separates them because the shorthand makes → of "then" and "->".
 	local nextAction = tabNext[tab.tab_id]
+	local agentPane = nextAction and wezterm.mux.get_pane(nextAction.pane_id)
+	local goal = agentPane and shorthand(agentPane:get_title()) or shorthand(tab_title(tab))
 	if nextAction ~= nil and hover then
-		title = shorthand(tab_title(tab)) .. " → " .. nextAction
+		title = goal .. " ▸ " .. nextAction.text
 	elseif nextAction ~= nil then
-		title = fit_goal(shorthand(tab_title(tab)), " → " .. nextAction, width)
+		title = fit_goal(goal, " ▸ " .. nextAction.text, width)
 	else
 		title = shorthand(title)
 	end
@@ -771,7 +777,7 @@ wezterm.on("bell", function(window, pane)
 	end
 	if tab:tab_id() ~= window:active_tab():tab_id() then
 		tabAttention[tab:tab_id()] = state
-		tabNext[tab:tab_id()] = nextAction ~= "" and shorthand(nextAction) or nil
+		tabNext[tab:tab_id()] = nextAction ~= "" and { pane_id = pane:pane_id(), text = shorthand(nextAction) } or nil
 		redraw_tab_bar(window)
 	end
 end)
