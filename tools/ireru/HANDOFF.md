@@ -6,7 +6,7 @@ rationale live there and in commit messages, not in a separate decision log.
 ## State (2026-11-30)
 
 - **What it is:** a stdlib-only typed-Python catalog compiler in front of mise. It replaces `windows/scripts/install.ps1`
-  and the PowerShell v1 under `windows/winstate/`, on Windows first, then Linux, macOS and Termux.
+  (deleted in M6) and the PowerShell v1 under `windows/winstate/`, on Windows first, then Linux, macOS and Termux.
 - **Where:** branch `ireru`, worktree `~/dotfiles-ireru`. Local only, never pushed.
 - **Commits:**
   - `f7efffa`: pure core and v1 checkpoint.
@@ -31,9 +31,21 @@ rationale live there and in commit messages, not in a separate decision log.
   deploy summary shows blocked targets; `upgrade` names packages to mise as `kind:id`; one dotted-number version order
   in production and tests; `select.py` (selection verbs) and `session.py` (console, PATH) split out of `apply.py`;
   `Mise.discover`; `tests/test_mise.py` pins the CLI argv; `migrate/check_env.py` passes again. The e2e checks pass.
+- **M3 (2026-11-30):** `ireru apply` ran for real on aae427, converged, and `ireru status` reports `in sync`. M4 (the
+  `migrate` dedupe script) is committed.
+- **M6 (branch `ireru-m6`):** stage0 moved to `bootstrap/stage0.{ps1,sh}` (logic unchanged; the README fetches it from
+  `main`). Deleted: `windows/scripts/install.ps1`, `uninstall-bloat.ps1` (its 37 removals are in `debloat-appx`),
+  `windows/setup/{git,remote}.ps1`, and `windows/scripts/utils.ps1` whole (every function in it served install.ps1),
+  with `windows/scripts.ps1` and the profile's `scripts` entry. `bootstrap.ps1` runs `uv run --script
+  tools/ireru/run.py apply` (`-update` is the same apply, `-skip` skips it) and keeps only the PowerShell profile half.
+  The komorebi JSON patch is gone: the tracked `komorebi.json` sets `app_specific_configuration_path` through
+  `$Env:USERPROFILE`, which komorebi 0.1.41 expands (`komorebi/src/core/pathext.rs`). README: stage0 one-liner, then
+  `bootstrap.ps1 -skip` for the profile, and an ireru command table.
 - **Not built:** `registry.py`; version orders other than dotted numbers (dpkg, rpm, prereleases read as unknown); a
-  hand-install report for host packages; the PowerShell profile half of `bootstrap.ps1` (E2; M5 says the cache steps
-  become script items).
+  hand-install report for host packages; the PowerShell profile half of `bootstrap.ps1` (E2). M5's cache steps
+  (`oh-my-posh init`, `zoxide init`) stay in `bootstrap.ps1`: they write into the profile's `components` and `aliases`
+  directories, which the same script deletes and recopies on every run, so they move only with the profile copy.
+  stage0 has not run end to end on a fresh machine.
 - **Open on the review round:** the brief asked that a withheld key exit 3; design.md R3 says a skip is a warning, not
   a failing exit, so it still exits 0. A one-line change in `_verdict` if the user wants 3.
 
@@ -60,9 +72,14 @@ The cause is not known.
 
 ## Next
 
-1. Merge `ireru-engine` and `ireru-edges` (see State), then rerun the checks.
-2. M2 and M3 on this machine: stage0 (or `IRERU_MISE`), `ireru lock`, `ireru init`, `ireru apply --dry-run`, `ireru apply`.
-3. On the first successful apply: remove pyenv-win, then delete `install.ps1` and `windows/winstate/`.
+1. Review and merge `ireru-m6` into `ireru`.
+2. M5's check on aae427: `ireru status` shows no `edited`. The home `komorebi.json` was rewritten by the old patch, so
+   expect it to read `edited` once; take the repo copy.
+3. The profile half of `bootstrap.ps1` (E2 design call): move the profile copy, the `bootstrap` alias and the two caches
+   together, or keep them in `bootstrap.ps1` for good. `POSH_THEMES_PATH` still comes from the winget oh-my-posh
+   (`shell.toml` note).
+4. Delete `windows/winstate/` (v1) and M7 (the converter and `data/migrate`); remove pyenv-win if M4 left it.
+5. Run stage0 on a fresh Windows machine or VM.
 
 ## Open user decisions
 
