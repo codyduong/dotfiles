@@ -1,0 +1,38 @@
+# An add-on, in no preset (`ireru use group:ai`): local models want a GPU, and every agent CLI wants its own account.
+# claude-code stays in dev.
+
+description = "AI coding agents, the herdr session manager, and local models through Ollama"
+
+[herdr]
+any = "mise:herdr"
+note = "TUI multiplexer for agent sessions; run inside one WezTerm tab. Pre-1.0, Windows support since 0.8"
+
+[ollama]
+any = "mise:ollama"
+note = "the zip bundles the CUDA libraries; no tray app or autostart, see ollama-serve. `ollama launch claude` runs Claude Code on a local model"
+
+[ollama-serve]
+windows = "script:ollama-serve"
+note = "logon task running `ollama serve`, and the server's user environment (64k context, q8_0 KV cache)"
+
+[opencode]
+any = "mise:opencode"
+note = "TUI agent for any provider, including Ollama directly"
+
+[kimi-code]
+any = "mise:npm:@moonshot-ai/kimi-code"
+note = "Kimi Code CLI (`kimi`); needs Git Bash on Windows. PyPI kimi-cli is the archived 1.x"
+
+[cursor-agent]
+# Cursor ships no package: its installer downloads this zip. Pinned through mise's http backend instead of running the
+# installer, so the lock holds the version and hash.
+windows = { use = "mise:http:cursor-agent", version = "2026.11.22-e9042b2", url = "https://downloads.cursor.com/lab/{{ version }}/windows/x64/agent-cli-package.zip", bin_path = "dist-package" }
+note = "`cursor-agent`; start it with --disable-auto-update or it may update itself outside the lock"
+
+[codex]
+any = "mise:codex"
+note = "OpenAI Codex CLI"
+
+[gemini]
+any = "mise:npm:@google/gemini-cli"
+note = "Google Gemini CLI"
