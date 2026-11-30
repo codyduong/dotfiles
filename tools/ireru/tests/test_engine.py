@@ -288,6 +288,7 @@ def test_a_package_winget_lists_with_no_version_is_adopted_and_never_recorded(
     machine: Machine, capsys: pytest.CaptureFixture[str], listed: str
 ) -> None:
     machine.mise.winget["7zip.7zip"] = listed
+    machine.mise.winget["Docker.DockerDesktop"] = listed  # lock = "ignore": no version is ever recorded, so no note
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + (
         "host packages: winget:7zip.7zip is installed, but its manager reports no version: adopted; env/host.lock records none\n"

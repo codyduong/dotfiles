@@ -74,6 +74,7 @@ from .locks import (
     requests_for,
     satisfied,
     unoffered_policies,
+    unversioned,
 )
 from .mise import LockChange, Mise, MiseError, exe_path
 from .mise import config_dir as mise_config_dir
@@ -272,7 +273,7 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
     installed = _probe(ctx, mise, managers, desired)
     plan = _plan(ctx, desired, ctx.lock, installed)
     _print_plan(ctx, plan, dry_run=dry_run)
-    for key in sorted(k for k, v in installed.items() if v.version is None):
+    for key in unversioned(desired, ctx.host, installed):
         print(f"host packages: {key} is installed, but its manager reports no version: adopted; env/host.lock records none")
     tracked_lock = ctx.env_dir / "mise.lock"
     if plan.compiled.tools and not tracked_lock.exists():

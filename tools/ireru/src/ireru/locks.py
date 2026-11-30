@@ -263,6 +263,13 @@ def record_first_seen(lock: HostLock, desired: Desired, host: Host, installed: M
     return HostLock({**lock.accepted, **new})
 
 
+def unversioned(desired: Desired, host: Host, installed: Mapping[LockKey, Installed]) -> list[LockKey]:
+    """Installed packages the lock would record, but whose manager reports no version for them."""
+    return sorted(
+        {key for _, pkg in host_packages(desired) if _records(pkg) and (key := lock_key(pkg, host)) in installed and installed[key].version is None}
+    )
+
+
 def accept_installed(lock: HostLock, desired: Desired, host: Host, installed: Mapping[LockKey, Installed], keys: Iterable[LockKey]) -> HostLock:
     """`lock --accept` and `upgrade`: record what is installed for `keys`, replacing what the lock held. Ignored and
     hand-pinned packages, and packages with no version, are never recorded."""
