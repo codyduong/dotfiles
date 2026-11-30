@@ -340,7 +340,7 @@ def _host_packages(
         kinds = ", ".join(sorted({key.partition(":")[0] for key in plan.compiled.packages}))
         print(
             "host packages: mise bootstrap packages apply" + (" --dry-run" if dry_run else "")
-            + f": checking {len(plan.compiled.packages)} with {kinds}, one at a time (this takes a while)"
+            + f": checking {len(plan.compiled.packages)} with {kinds} (this takes a while)"
         )
         applied = mise.packages_apply(dry_run=dry_run)
         if applied.code == 0:

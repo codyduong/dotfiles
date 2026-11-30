@@ -257,9 +257,9 @@ WITHHELD = (
 
 
 APPLIED = (
-    "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
+    "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
     "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-    "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
+    "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
     "native: psgallery:posh-git 1.1.0: installed\n"
     "tools: mise install --locked\n"
     "script mise-shims-path: satisfied\n"
@@ -315,9 +315,9 @@ def test_a_package_winget_lists_with_no_version_is_adopted_and_never_recorded(
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + (
         "host packages: winget:7zip.7zip is installed, but its manager reports no version: adopted; env/host.lock records none\n"
-        "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
+        "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
+        "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
         "native: psgallery:posh-git 1.1.0: installed\n"
         "tools: mise install --locked\n"
         "script mise-shims-path: satisfied\n"
@@ -346,9 +346,9 @@ def test_after_apply_status_agrees_and_a_rerun_changes_nothing(machine: Machine,
     code, out, err = run_apply(machine, capsys)
     assert (code, err) == (Exit.OK, WITHHELD)
     assert out == PLAN.replace("2 pinned", "1 pinned").format(suffix=":") + (
-        "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
+        "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
+        "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
         "tools: mise install --locked\n"
         "script mise-shims-path: satisfied\n"
         "script meslo-font: satisfied\n"
@@ -389,9 +389,9 @@ def test_a_pin_that_fails_for_another_reason_is_an_error_not_a_gone_version(
     assert err == WITHHELD + "error: host packages: winget:Microsoft.PowerShell did not install: winget exit code 0x80070643\n"
     assert out.startswith(
         PLAN.format(suffix=":")
-        + "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
+        + "host packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
+        "host packages: mise bootstrap packages apply: checking 4 with winget (this takes a while)\n"
         "native: psgallery:posh-git 1.1.0: installed\n"
     )
     assert "Microsoft.PowerShell" not in machine.mise.winget
@@ -421,7 +421,7 @@ def test_apply_reports_a_dotfile_it_could_not_place(machine: Machine, capsys: py
 def test_dry_run_writes_nothing_and_says_what_would_happen(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     code, out, err = run_apply(machine, capsys, dry_run=True)
     assert out == PLAN.format(suffix=", dry run:") + (
-        "host packages: mise bootstrap packages apply --dry-run: checking 5 with winget, one at a time (this takes a while)\n"
+        "host packages: mise bootstrap packages apply --dry-run: checking 5 with winget (this takes a while)\n"
         "native: would install psgallery:posh-git (1.1.0)\n"
         "tools: mise install --locked --dry-run\n"
         "script mise-shims-path: satisfied\n"
@@ -486,7 +486,7 @@ def test_off_a_terminal_apply_neither_asks_nor_offers(machine: Machine, capsys: 
 def test_a_mise_off_the_pin_self_updates_before_any_other_change(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     machine.mise.version = "2026.11.10"
     _, out, _ = run_apply(machine, capsys)
-    assert out.startswith(PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nhost packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n")
+    assert out.startswith(PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nhost packages: mise bootstrap packages apply: checking 5 with winget (this takes a while)\n")
     assert machine.mise.calls[0] == "self-update 2026.11.12 --yes"
 
 
