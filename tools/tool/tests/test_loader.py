@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import subprocess
 import sys
 import tomllib
+import types
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -15,6 +19,7 @@ from tool.loader import (
     load_seen,
     load_selection,
     load_tool_config,
+    os_machine_id,
     parse_tool_config,
     repo_root,
     selection_path,
@@ -24,7 +29,7 @@ from tool.loader import (
     write_seen,
     write_selection,
 )
-from tool.identity import MachineName
+from tool.identity import MachineCode
 from tool.locks import HostLock, LockKey
 from tool.model import (
     CatalogError,
@@ -60,6 +65,17 @@ def test_tool_config_errors_are_collected() -> None:
         "tool.toml: [kinds.apt] shadows the built-in kind `apt`",
         "tool.toml: [kinds.foo] pin is one of ['immutable', 'prunable', 'release-bound', 'rolling']",
         'tool.toml: [kinds.foo] needs `plugin = "<git url>#<sha>"`',
+    )
+
+
+def test_a_section_that_is_not_a_table_is_reported_once() -> None:
+    with pytest.raises(CatalogError) as e:
+        parse_tool_config({"bootstrap": "x", "lock": {"platforms": ["linux-x64"]}, "host_lock": "x"})
+    assert e.value.problems == (
+        "tool.toml: `bootstrap` must be a table",
+        "tool.toml: [bootstrap] mise must be a string",
+        "tool.toml: [bootstrap] uv must be a string",
+        "tool.toml: `host_lock` must be a table",
     )
 
 
@@ -99,11 +115,12 @@ def test_every_host_lock_write_prunes(tmp_path: Path) -> None:
 
 def test_selection_round_trips_with_sorted_lists(tmp_path: Path) -> None:
     sel = Selection(
-        machine="laptop",
+        machine=MachineCode("ebbf3f"),
         presets=(PresetId("workstation"),),
         add=(ItemRef(ItemId("lazygit")), GroupRef(GroupId("3d-printing"))),
         skip=(ItemRef(ItemId("zig")), ItemRef(ItemId("chrome"))),
         lock_mode=LockMode.EXACT,
+        label="desktop",
     )
     path = tmp_path / "state" / "selection.toml"
     write_selection(path, sel)
@@ -111,25 +128,42 @@ def test_selection_round_trips_with_sorted_lists(tmp_path: Path) -> None:
         "# Machine selection, rewritten whole by `tool init`, `tool use` and `tool skip`: comments are not kept.\n"
         "\n"
         'add = ["group:3d-printing", "lazygit"]\n'
+        'label = "desktop"\n'
         'lock_mode = "exact"\n'
-        'machine = "laptop"\n'
         'presets = ["workstation"]\n'
         'skip = ["chrome", "zig"]\n'
     )
-    assert load_selection(path, "unused", CATALOG) == (
+    assert load_selection(path, MachineCode("ebbf3f"), CATALOG) == (  # the code comes from machine.toml, never the file
         Selection(
-            "laptop",
+            MachineCode("ebbf3f"),
             (PresetId("workstation"),),
             (GroupRef(GroupId("3d-printing")), ItemRef(ItemId("lazygit"))),
             (ItemRef(ItemId("chrome")), ItemRef(ItemId("zig"))),
             LockMode.EXACT,
+            label="desktop",
         ),
         (),
     )
 
 
+def test_a_rewrite_keeps_names_the_catalog_lacks(tmp_path: Path) -> None:
+    path = tmp_path / "selection.toml"
+    path.write_text(
+        'presets = ["gone", "workstation"]\nadd = ["lazygit", "removed-tool"]\nskip = ["group:nope", "zig"]\n', encoding="utf-8"
+    )
+    sel, warnings = load_selection(path, None, CATALOG)
+    assert len(warnings) == 3
+    write_selection(path, sel)
+    assert path.read_text(encoding="utf-8").splitlines()[2:] == [
+        'add = ["lazygit", "removed-tool"]',
+        'presets = ["gone", "workstation"]',
+        'skip = ["group:nope", "zig"]',
+    ]
+
+
 def test_no_selection_file_selects_nothing(tmp_path: Path) -> None:
-    assert load_selection(tmp_path / "selection.toml", "laptop", CATALOG) == (Selection("laptop", (), (), (), None), ())
+    assert load_selection(tmp_path / "selection.toml", MachineCode("ebbf3f"), CATALOG) == (Selection(MachineCode("ebbf3f"), (), (), (), None), ())
+    assert load_selection(tmp_path / "selection.toml", None, CATALOG) == (Selection(None, (), (), (), None), ())  # before `init`
 
 
 def test_seen_rewrite_replaces_and_leaves_no_temp_file(tmp_path: Path) -> None:
@@ -152,9 +186,99 @@ def test_write_atomic_keeps_the_file_mode(tmp_path: Path) -> None:
 
 
 def test_tracked_machine_file_wins_over_local_selection(tmp_path: Path) -> None:
-    assert selection_path(ENV, tmp_path, MachineName("desktop")) == ENV / "machines" / "desktop.toml"
-    assert selection_path(ENV, tmp_path, MachineName("laptop")) == tmp_path / "selection.toml"
-    assert selection_path(ENV, tmp_path, None) == tmp_path / "selection.toml"  # before `init`: no name yet
+    assert selection_path(ENV, tmp_path, MachineCode("5c4051")) == ENV / "machines" / "5c4051.toml"
+    assert selection_path(ENV, tmp_path, MachineCode("ebbf3f")) == tmp_path / "selection.toml"  # no file of its own
+    assert selection_path(ENV, tmp_path, None) == tmp_path / "selection.toml"  # before `init`: no code yet
+
+
+def test_the_linux_machine_id_falls_back_to_dbus_and_skips_uninitialized(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    etc, dbus = tmp_path / "etc-machine-id", tmp_path / "dbus-machine-id"
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("tool.loader._LINUX_MACHINE_IDS", (etc, dbus))
+    assert os_machine_id(termux=False) is None  # neither file
+    dbus.write_text("fake-dbus-id\n", encoding="ascii")
+    assert os_machine_id(termux=False) == "fake-dbus-id"
+    etc.write_text("uninitialized\n", encoding="ascii")  # machine-id(5): early boot, not yet committed
+    assert os_machine_id(termux=False) == "fake-dbus-id"
+    etc.write_text("fake-etc-id\n", encoding="ascii")
+    assert os_machine_id(termux=False) == "fake-etc-id"
+    assert os_machine_id(termux=True) is None
+
+
+def test_an_unreadable_linux_machine_id_is_skipped_like_a_missing_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    etc, dbus = tmp_path / "etc-machine-id", tmp_path / "dbus-machine-id"
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("tool.loader._LINUX_MACHINE_IDS", (etc, dbus))
+    etc.write_bytes(b"\xff\xfe\n")  # not ASCII
+    assert os_machine_id(termux=False) is None
+    etc.unlink()
+    etc.mkdir()  # reading a directory fails with an OSError, as a permission error does
+    dbus.write_text("fake-dbus-id\n", encoding="ascii")
+    assert os_machine_id(termux=False) == "fake-dbus-id"
+
+
+def test_the_macos_machine_id_is_the_ioreg_platform_uuid(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+    ioreg = (
+        '+-o J316sAP  <class IOPlatformExpertDevice, id 0x100000202, registered, matched, active, busy 0, retain 41>\n'
+        '    {\n'
+        '      "IOPlatformSerialNumber" = "FAKESERIAL1"\n'
+        '      "IOPlatformUUID" = "00000000-FAKE-4000-8000-000000000001"\n'
+        '    }\n'
+    )
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout=ioreg, stderr="")
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert os_machine_id(termux=False) == "00000000-FAKE-4000-8000-000000000001"
+    assert calls == [["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"]]
+
+
+def on_fake_windows(monkeypatch: pytest.MonkeyPatch, open_key: Callable[..., object]) -> None:
+    """A fake winreg, so the read runs on every OS and never touches the real registry."""
+    winreg = types.ModuleType("winreg")
+    for name, value in {"HKEY_LOCAL_MACHINE": 0x80000002, "KEY_READ": 0x20019, "KEY_WOW64_64KEY": 0x0100}.items():
+        setattr(winreg, name, value)
+    setattr(winreg, "OpenKey", open_key)
+    setattr(winreg, "QueryValueEx", lambda key, name: ("fake-machine-guid", 1) if (key, name) == ("key", "MachineGuid") else None)
+    monkeypatch.setitem(sys.modules, "winreg", winreg)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+
+def test_the_windows_machine_id_is_the_64_bit_machine_guid(monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[tuple[object, ...]] = []
+
+    @contextlib.contextmanager
+    def open_key(*args: object) -> Iterator[str]:
+        opened.append(args)
+        yield "key"
+
+    on_fake_windows(monkeypatch, open_key)
+    assert os_machine_id(termux=False) == "fake-machine-guid"
+    assert opened == [(0x80000002, r"SOFTWARE\Microsoft\Cryptography", 0, 0x20019 | 0x0100)]
+
+
+def test_a_machine_id_the_os_cannot_give_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise FileNotFoundError("no such thing")
+
+    on_fake_windows(monkeypatch, fail)  # no Cryptography key or MachineGuid value
+    assert os_machine_id(termux=False) is None
+
+    def exits_1(*args: object, **kwargs: object) -> None:
+        raise subprocess.CalledProcessError(1, "ioreg")
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    for run in (fail, exits_1):  # no ioreg; ioreg fails
+        monkeypatch.setattr(subprocess, "run", run)
+        assert os_machine_id(termux=False) is None
 
 
 def test_repo_root_order(tmp_path: Path) -> None:
@@ -177,3 +301,22 @@ def test_toml_roundtrip() -> None:
         "on": True,
         "tools": {"a b": {"version": ["8", "9"], "os": ["windows"]}, "x": "latest", 'q"uote': "line\nbreak"},
     }
+
+
+@pytest.mark.parametrize("char", [chr(c) for c in (*range(0x20), 0x7F)], ids=lambda c: f"U+{ord(c):04X}")
+def test_toml_roundtrip_of_control_characters(char: str) -> None:
+    doc: Doc = {(): {f"k{char}": f"a{char}b"}}
+    assert tomllib.loads(dumps(doc)) == {f"k{char}": f"a{char}b"}
+
+
+def test_a_label_with_a_control_character_loads_again(tmp_path: Path) -> None:
+    path = tmp_path / "selection.toml"
+    write_selection(path, Selection(None, (), (), (), None, label="\u007f"))
+    assert load_selection(path, None, CATALOG)[0].label == "\u007f"
+
+
+def test_an_old_machine_key_in_a_selection_file_is_ignored(tmp_path: Path) -> None:
+    path = tmp_path / "selection.toml"
+    path.write_text('machine = "laptop"\npresets = ["workstation"]\n', encoding="utf-8")
+    assert load_selection(path, None, CATALOG) == (Selection(None, (PresetId("workstation"),), (), (), None), ())
+    assert load_selection(path, MachineCode("ebbf3f"), CATALOG)[0].machine == "ebbf3f"

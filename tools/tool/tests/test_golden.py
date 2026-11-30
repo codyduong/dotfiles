@@ -12,6 +12,7 @@ from pathlib import Path
 
 from tool.compile import compile_universe, fragment, render_universe
 from tool.host import host_from, universe_hosts
+from tool.identity import MachineCode
 from tool.kinds import Kind, PluginKind
 from tool.loader import load_catalog, load_host_lock, load_seen, load_selection, load_tool_config
 from tool.locks import Order, installed_on, requests_for
@@ -46,16 +47,16 @@ WINDOWS_ROWS = [
 def build() -> dict[str, str]:
     cfg = load_tool_config(ENV)
     cat = load_catalog(ENV, cfg)
-    sel, _ = load_selection(FIXTURES / "state" / "selection.toml", "laptop", cat)
+    sel, _ = load_selection(FIXTURES / "state" / "selection.toml", MachineCode("ebbf3f"), cat)
     lock = load_host_lock(ENV / "host.lock")
     windows_installed = installed_on(resolve(cat, sel, WINDOWS), WINDOWS, WINDOWS_ROWS, dotted_order)
     out: dict[str, str] = {}
     for name, host, installed in (("windows", WINDOWS, windows_installed), ("ubuntu", UBUNTU, {}), ("termux", TERMUX, {})):
         out[f"machine.{name}.toml"] = fragment(
-            cat, sel, host, lock, installed, cfg.lock_mode, min_mise=cfg.mise, plugins=cfg.plugins
+            cat, sel, host, lock, installed, cfg.lock_mode, cfg.unoffered, min_mise=cfg.mise, plugins=cfg.plugins
         )
     for mode in LockMode:
-        reqs = requests_for(resolve(cat, sel, WINDOWS), WINDOWS, lock, windows_installed, mode)
+        reqs = requests_for(resolve(cat, sel, WINDOWS), WINDOWS, lock, windows_installed, mode, cfg.unoffered)
         out[f"requests.windows.{mode.value}.txt"] = "\n".join(f"{k} -> {v}" for k, v in sorted(reqs.items())) + "\n"
     u = compile_universe(cat, universe_hosts(), cfg.lock_platforms)
     out["universe.mise.toml"] = render_universe(u, min_mise=cfg.mise)

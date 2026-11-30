@@ -8,7 +8,6 @@ from collections.abc import Callable, Sequence
 
 from .apply import Context, Exit, apply, compile_text, init, load_context, lock, offer, skip, status, upgrade, use
 from .host import Family, universe_hosts
-from .identity import MachineName, parse_name
 from .model import LockMode
 
 
@@ -16,9 +15,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="tool", description="Compile a catalog into mise config and apply it.")
     p.add_argument("--mode", choices=[m.value for m in LockMode], help="host-lock mode for this run only")
     sub = p.add_subparsers(dest="verb", required=True)
-    i = sub.add_parser("init", help="name this machine, then pick presets and add-ons for it")
-    i.add_argument("name", type=_machine_name, help="lowercase letters, digits and inner hyphens")
-    i.add_argument("--reclaim", action="store_true", help="take a name env/machines/ records: this machine, reinstalled")
+    sub.add_parser("init", help="print this machine's code, then pick presets and add-ons for it")
     a = sub.add_parser("apply", help="compile, then converge this machine")
     a.add_argument("--dry-run", action="store_true")
     sub.add_parser("status", help="read-only; exit 2 when something is actionable")
@@ -36,13 +33,6 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _machine_name(text: str) -> MachineName:
-    try:
-        return parse_name(text)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(str(e)) from None
-
-
 def _compile(ctx: Context, family: str | None) -> Exit:
     hosts = {h.family.value: h for h in universe_hosts()}
     text = compile_text(ctx, hosts[family] if family else None)
@@ -54,11 +44,11 @@ def _compile(ctx: Context, family: str | None) -> Exit:
 
 def main(argv: Sequence[str]) -> int:
     ns = build_parser().parse_args(argv)
-    ctx = load_context(mode_override=LockMode(ns.mode) if ns.mode else None)
+    ctx = load_context(mode_override=LockMode(ns.mode) if ns.mode else None, read_code=ns.verb != "init")
     for warning in ctx.warnings:
         print(f"warning: {warning}", file=sys.stderr)
     verbs: dict[str, Callable[[], Exit]] = {
-        "init": lambda: init(ctx, ns.name, reclaim=ns.reclaim),
+        "init": lambda: init(ctx),
         "apply": lambda: apply(ctx, dry_run=ns.dry_run),
         "status": lambda: status(ctx),
         "use": lambda: use(ctx, ns.refs),

@@ -1,6 +1,6 @@
-# env/machines/desktop.toml: OPTIONAL tracked selection for the machine named "desktop" (open question 3).
+# env/machines/5c4051.toml: OPTIONAL tracked selection for the machine whose code is 5c4051.
 # Same format as the local ~/.config/tool/selection.toml. If this file exists for this machine, it is the selection.
-machine = "desktop-5c4051"
+label = "desktop"  # for people reading git; the tool never matches on it
 presets = ["personal"]
 add = ["group:3d-printing"]
 skip = ["zig"]

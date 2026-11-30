@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from tool.compile import DeployRoot, compile_machine, compile_universe, render_universe
 from tool.host import host_from, universe_hosts
+from tool.identity import MachineCode
 from tool.locks import Latest, LockKey, Request, Withheld
-from tool.model import DeployMode, GroupId, ItemId, ItemRef, Selection, Tool, parse_catalog, resolve
+from tool.model import DeployMode, GroupId, ItemId, ItemRef, Selection, Tool, resolve
+from tool.parse import parse_catalog
 
 CATALOG = parse_catalog(
     {
@@ -61,7 +63,7 @@ def test_every_tool_a_detectable_host_reaches_is_in_the_universe() -> None:
 
 
 def test_deploy_mode_defaults_by_host() -> None:
-    sel = Selection("m", (), (ItemRef(ItemId("dots")),), (), None)
+    sel = Selection(MachineCode("ebbf3f"), (), (ItemRef(ItemId("dots")),), (), None)
     for system, osr, default in (("Windows", {}, DeployMode.COPY), ("Linux", {"ID": "debian"}, DeployMode.SYMLINK_EACH)):
         host = host_from(system, osr, termux=False)
         assert compile_machine(resolve(CATALOG, sel, host), host, {}, {}).deploy == (
@@ -81,11 +83,11 @@ def test_a_withheld_package_is_not_emitted() -> None:
         {},
         {},
     )
-    sel = Selection("m", (), (ItemRef(ItemId("git")), ItemRef(ItemId("fzf")), ItemRef(ItemId("jq"))), (), None)
+    sel = Selection(MachineCode("ebbf3f"), (), (ItemRef(ItemId("git")), ItemRef(ItemId("fzf")), ItemRef(ItemId("jq"))), (), None)
     windows = host_from("Windows", {}, termux=False)
     requests: dict[LockKey, Request] = {
-        LockKey("winget:Git.Git"): Withheld(LockKey("winget:Git.Git"), "2.53.0"),
-        LockKey("psgallery:PSFzf"): Withheld(LockKey("psgallery:PSFzf"), "2.5.22"),
+        LockKey("winget:Git.Git"): Withheld("2.53.0"),
+        LockKey("psgallery:PSFzf"): Withheld("2.5.22"),
         LockKey("winget:jqlang.jq"): Latest("no-entry"),
     }
     compiled = compile_machine(resolve(cat, sel, windows), windows, requests, {})

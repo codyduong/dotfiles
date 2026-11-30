@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tool.host import host_from
+from tool.identity import MachineCode
 from tool.kinds import Kind, PluginKind
 from tool.locks import (
     Downgrade,
@@ -34,9 +35,9 @@ from tool.model import (
     PkgId,
     Selection,
     Unoffered,
-    parse_catalog,
     resolve,
 )
+from tool.parse import parse_catalog
 
 UBUNTU = host_from("Linux", {"ID": "ubuntu", "ID_LIKE": "debian", "VERSION_ID": "24.04"}, termux=False)
 WINDOWS = host_from("Windows", {}, termux=False)
@@ -59,7 +60,7 @@ CATALOG = parse_catalog(
 
 
 def everything() -> Selection:
-    return Selection("m", (), tuple(ItemRef(ItemId(i)) for i in CATALOG.items), (), None)
+    return Selection(MachineCode("ebbf3f"), (), tuple(ItemRef(ItemId(i)) for i in CATALOG.items), (), None)
 
 
 def never(kind: Kind | PluginKind, a: str, b: str) -> Order:
@@ -106,13 +107,28 @@ def test_two_items_with_one_source_must_agree_on_policy() -> None:
         {},
         {},
     )
-    sel = Selection("m", (), (ItemRef(ItemId("x")), ItemRef(ItemId("y")), ItemRef(ItemId("z"))), (), None)
+    sel = Selection(MachineCode("ebbf3f"), (), (ItemRef(ItemId("x")), ItemRef(ItemId("y")), ItemRef(ItemId("z"))), (), None)
     with pytest.raises(CatalogError) as e:
-        requests_for(resolve(cat, sel, WINDOWS), WINDOWS, HostLock({}), {}, LockMode.NEW_INSTALLS)
+        requests_for(resolve(cat, sel, WINDOWS), WINDOWS, HostLock({}), {}, LockMode.NEW_INSTALLS, Unoffered.SKIP)
     assert e.value.problems == (
         "winget:Git.Git: items x and y give it different `lock`/`version`/`unoffered`",
         "winget:Git.Git: items x and z give it different `lock`/`version`/`unoffered`",
     )
+
+
+def test_an_unset_unoffered_is_the_repo_default_when_items_are_compared() -> None:
+    cat = parse_catalog(
+        {GroupId("a"): {"x": {"windows": {"use": "winget:Git.Git", "unoffered": "skip"}}, "y": {"windows": "winget:Git.Git"}}},
+        {},
+        {},
+    )
+    desired = resolve(cat, Selection(MachineCode("ebbf3f"), (), (ItemRef(ItemId("x")), ItemRef(ItemId("y"))), (), None), WINDOWS)
+    assert requests_for(desired, WINDOWS, HostLock({}), {}, LockMode.NEW_INSTALLS, Unoffered.SKIP) == {
+        LockKey("winget:Git.Git"): Latest("no-entry")
+    }
+    with pytest.raises(CatalogError) as e:
+        requests_for(desired, WINDOWS, HostLock({}), {}, LockMode.NEW_INSTALLS, Unoffered.LATEST)
+    assert e.value.problems == ("winget:Git.Git: items x and y give it different `lock`/`version`/`unoffered`",)
 
 
 def test_unoffered_policy_per_key_falls_back_to_the_repo_default() -> None:
@@ -212,10 +228,10 @@ def test_probe_before_pin_skips_or_demotes_only_gone_versions_that_would_install
 
     out, short = probe_before_pin(requests, installed, offers, dict.fromkeys(k.values(), Unoffered.SKIP))
     assert out == {
-        k["New"]: Withheld(k["New"], "1.0"),
-        k["Strict"]: Withheld(k["Strict"], "1.0"),
+        k["New"]: Withheld("1.0"),
+        k["Strict"]: Withheld("1.0"),
         k["Here"]: Pinned("1.0", retry_unpinned=False),
-        k["Down"]: Withheld(k["Down"], "1.0"),
+        k["Down"]: Withheld("1.0"),
         k["Kept"]: Pinned("2.0", retry_unpinned=True),
         k["Float"]: Latest("rolling"),
     }

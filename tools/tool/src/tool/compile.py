@@ -26,6 +26,7 @@ from .model import (
     Script,
     Selection,
     Tool,
+    Unoffered,
     resolve,
 )
 from .tomlw import Doc, TomlValue, dumps
@@ -201,13 +202,14 @@ def fragment(
     lock: HostLock,
     installed: Mapping[LockKey, Installed],
     mode: LockMode,
+    unoffered: Unoffered,
     *,
     min_mise: str,
     plugins: Mapping[str, PluginDecl],
 ) -> str:
     """The machine fragment, end to end: `apply` writes it, `compile` prints it, the golden files hold it."""
     desired = resolve(cat, sel, host)
-    compiled = compile_machine(desired, host, requests_for(desired, host, lock, installed, mode), plugins)
+    compiled = compile_machine(desired, host, requests_for(desired, host, lock, installed, mode, unoffered), plugins)
     chosen = " ".join([*sel.presets, *(f"+{r.group}" for r in sel.add if isinstance(r, GroupRef))])
     return render_machine(compiled, min_mise=min_mise, selection_label=", ".join(p for p in (chosen, sel.machine) if p))
 

@@ -53,40 +53,14 @@ class Latest:
 
 @dataclass(frozen=True, slots=True)
 class Withheld:
-    """Nothing installs: the source no longer offers `gone`, the version `key` is held to, and the source's
-    `unoffered` policy is `skip`. A warning, not a failed run; the lock needs a `Resolution`."""
+    """Nothing installs: the source no longer offers `gone`, the version the package is held to, and the source's
+    `unoffered` policy is `skip`. A warning, not a failed run."""
 
-    key: LockKey
     gone: str
 
 
 Install = Pinned | Downgrade | Latest
 Request = Install | Withheld
-
-
-@dataclass(frozen=True, slots=True)
-class AcceptLatest:
-    """Install latest, and record what installs as the accepted version."""
-
-
-@dataclass(frozen=True, slots=True)
-class PickVersion:
-    """Hold the key to another version the source still offers."""
-
-    version: str
-
-
-@dataclass(frozen=True, slots=True)
-class DropPin:
-    """Remove the key's lock entry, so the next apply is a first sighting."""
-
-
-@dataclass(frozen=True, slots=True)
-class Warn:
-    """Change nothing and report the package as withheld."""
-
-
-Resolution = AcceptLatest | PickVersion | DropPin | Warn
 
 
 class Order(Enum):
@@ -108,8 +82,6 @@ class Installed:
 # offer this exact version (`winget show --exact --version`, `apt-cache madison`, `dnf list --showduplicates`)?
 ManagerOrder = Callable[[Kind | PluginKind, str, str], Order]
 Offers = Callable[[LockKey, str], bool]
-# The interactive prompt for a withheld package. Off a TTY the answer is always `Warn` (apply.unattended).
-Resolve = Callable[[Withheld], Resolution]
 
 
 class Shortfall(Enum):
@@ -160,34 +132,45 @@ def _enforce(target: str, installed: Installed | None, can_downgrade: bool) -> R
 
 
 def requests_for(
-    desired: Desired, host: Host, lock: HostLock, installed: Mapping[LockKey, Installed], mode: LockMode
+    desired: Desired,
+    host: Host,
+    lock: HostLock,
+    installed: Mapping[LockKey, Installed],
+    mode: LockMode,
+    unoffered: Unoffered,
 ) -> dict[LockKey, Request]:
-    """One request per host package of this host. `installed` is empty before the first probe.
+    """One request per host package of this host. `installed` is empty before the first probe. `unoffered` is the
+    repo default, which an item that does not say has.
 
     Two items may share a package only with one policy: two answers for one key would make the emitted line
     depend on catalog order.
     """
     out: dict[LockKey, Request] = {}
-    owner: dict[LockKey, tuple[str, Package]] = {}
+    owner: dict[LockKey, tuple[str, tuple[LockPolicy, str | None, Unoffered]]] = {}
     problems: list[str] = []
     for item, pkg in host_packages(desired):
         key = lock_key(pkg, host)
+        policy = (pkg.lock, pkg.hand_pin, _unoffered(pkg, unoffered))
         if key in owner:
-            first, other = owner[key]
-            if (other.lock, other.hand_pin, other.unoffered) != (pkg.lock, pkg.hand_pin, pkg.unoffered):
+            first, theirs = owner[key]
+            if theirs != policy:
                 problems.append(f"{key}: items {first} and {item} give it different `lock`/`version`/`unoffered`")
             continue
-        owner[key] = (item, pkg)
+        owner[key] = (item, policy)
         out[key] = decide(pkg, lock.accepted.get(key), installed.get(key), mode)
     if problems:
         raise CatalogError(problems)
     return out
 
 
+def _unoffered(pkg: Package, default: Unoffered) -> Unoffered:
+    return pkg.unoffered or default
+
+
 def unoffered_policies(desired: Desired, host: Host, default: Unoffered) -> dict[LockKey, Unoffered]:
     """Each host package's `unoffered` policy: its own, else the repo default. `requests_for` has already refused
     two items that give one key different policies."""
-    return {lock_key(pkg, host): pkg.unoffered or default for _, pkg in host_packages(desired)}
+    return {lock_key(pkg, host): _unoffered(pkg, default) for _, pkg in host_packages(desired)}
 
 
 def probe_before_pin(
@@ -208,7 +191,7 @@ def probe_before_pin(
         version, shortfall = gone
         match unoffered[key]:
             case Unoffered.SKIP:
-                out[key] = Withheld(key, version)
+                out[key] = Withheld(version)
             case Unoffered.LATEST:
                 out[key] = Latest("unoffered")
                 short[key] = shortfall

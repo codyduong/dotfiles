@@ -1,7 +1,7 @@
 """The user's files and this machine's state, in and out. TOML enters here and leaves as frozen types.
 
 Writers, one per file: `write_selection` (init, use, skip), `write_seen` (init, offer, skip), `write_host_lock`
-(apply, upgrade, lock --accept), `write_machine_state` (init). The rest of env/ is edited by hand; env/mise.lock is mise's. Every writer replaces
+(apply, upgrade, lock --accept), `write_machine_code` (init). The rest of env/ is edited by hand; env/mise.lock is mise's. Every writer replaces
 its file atomically, in the checkout or the state dir, never in a deployed copy.
 """
 
@@ -14,12 +14,12 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
-from .identity import Identity, MachineName, parse_identity
+from .identity import MachineCode, parse_code
 from .kinds import Kind, Pin, PluginKind
 from .locks import HostLock, LockKey, prune_orphans
 from .model import (
@@ -31,11 +31,10 @@ from .model import (
     PluginDecl,
     Seen,
     Selection,
+    SelectionKey,
     Unoffered,
-    parse_catalog,
-    parse_selection,
-    ref_text,
 )
+from .parse import parse_catalog, parse_selection, ref_text
 from .tomlw import Doc, TomlValue, dumps
 
 
@@ -84,26 +83,29 @@ def parse_tool_config(raw: Mapping[str, Any]) -> ToolConfig:
         problems.append(f"tool.toml: `{name}` must be a table")
         return {}
 
-    def text(section: str, key: str) -> str:
-        value = table(section).get(key)
+    bootstrap = table("bootstrap")
+
+    def text(key: str) -> str:
+        value = bootstrap.get(key)
         if isinstance(value, str):
             return value
-        problems.append(f"tool.toml: [{section}] {key} must be a string")
+        problems.append(f"tool.toml: [bootstrap] {key} must be a string")
         return ""
 
-    mise, uv = text("bootstrap", "mise"), text("bootstrap", "uv")
+    mise, uv = text("mise"), text("uv")
     platforms = table("lock").get("platforms")
     if not (isinstance(platforms, list) and platforms and all(isinstance(p, str) for p in platforms)):
         problems.append("tool.toml: [lock] platforms must be a non-empty list of mise platforms")
         platforms = []
+    host_lock = table("host_lock")
     lock_mode = LockMode.NEW_INSTALLS
     try:
-        lock_mode = LockMode(table("host_lock").get("mode", LockMode.NEW_INSTALLS))
+        lock_mode = LockMode(host_lock.get("mode", LockMode.NEW_INSTALLS))
     except ValueError:
         problems.append(f"tool.toml: [host_lock] mode is one of {[m.value for m in LockMode]}")
     unoffered = Unoffered.SKIP
     try:
-        unoffered = Unoffered(table("host_lock").get("unoffered", Unoffered.SKIP))
+        unoffered = Unoffered(host_lock.get("unoffered", Unoffered.SKIP))
     except ValueError:
         problems.append(f"tool.toml: [host_lock] unoffered is one of {[u.value for u in Unoffered]}")
     built_in = {k.value for k in Kind}
@@ -148,50 +150,41 @@ def load_catalog(env_dir: Path, cfg: ToolConfig) -> Catalog:
     return parse_catalog(files, presets, cfg.plugins)
 
 
-def selection_path(env_dir: Path, state: Path, name: MachineName | None) -> Path:
-    """A tracked env/machines/<name>.toml, if present, IS the selection; otherwise the machine-local file. No name
+def machine_path(env_dir: Path, code: MachineCode) -> Path:
+    """The tracked selection file of one machine."""
+    return env_dir / "machines" / f"{code}.toml"
+
+
+def selection_path(env_dir: Path, state: Path, code: MachineCode | None) -> Path:
+    """A tracked env/machines/<code>.toml, if present, IS the selection; otherwise the machine-local file. No code
     before `init`."""
-    tracked = env_dir / "machines" / f"{name}.toml"
-    return tracked if name is not None and tracked.is_file() else state / "selection.toml"
+    if code is not None and (tracked := machine_path(env_dir, code)).is_file():
+        return tracked
+    return state / "selection.toml"
 
 
-def tracked_machine(env_dir: Path, name: MachineName) -> str | None:
-    """The `machine` that env/machines/<name>.toml records, if the file exists and says one."""
-    path = env_dir / "machines" / f"{name}.toml"
-    machine = tomllib.loads(path.read_text(encoding="utf-8")).get("machine") if path.is_file() else None
-    return machine if isinstance(machine, str) else None
-
-
-@dataclass(frozen=True, slots=True)
-class MachineState:
-    """~/.config/tool/machine.toml. Only the derived identity, plus, where the OS has no machine ID, the random ID
-    that stands in for one. Neither file nor value is ever tracked."""
-
-    identity: Identity
-    random_id: str | None
-
-
-def load_machine_state(path: Path) -> MachineState | None:
-    """None before `init`."""
+def load_machine_code(path: Path) -> MachineCode | None:
+    """~/.config/tool/machine.toml: this machine's code, never tracked. None before `init`."""
     if not path.exists():
         return None
-    raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    random_id = raw.get("random_id")
-    if not (isinstance(raw.get("identity"), str) and (random_id is None or isinstance(random_id, str))):
-        raise ValueError(f"{path}: needs `identity` and an optional `random_id`, both strings")
-    return MachineState(parse_identity(raw["identity"]), random_id)
+    code = tomllib.loads(path.read_text(encoding="utf-8")).get("code")
+    if not isinstance(code, str):
+        raise ValueError("needs a `code` string")
+    return parse_code(code)
 
 
-def write_machine_state(path: Path, state: MachineState) -> None:
-    root: dict[str, TomlValue] = {"identity": state.identity.text}
-    if state.random_id is not None:
-        root["random_id"] = state.random_id
-    write_atomic(path, dumps({(): root}, header="Machine identity, written by `tool init`. Machine-local, never tracked."))
+def write_machine_code(path: Path, code: MachineCode) -> None:
+    header = "Machine identity, written by `tool init`. Machine-local, never tracked."
+    write_atomic(path, dumps({(): {"code": code}}, header=header))
+
+
+# machine-id(5): /etc/machine-id, else the D-Bus copy older systems keep. "uninitialized" means early boot.
+_LINUX_MACHINE_IDS: Final = (Path("/etc/machine-id"), Path("/var/lib/dbus/machine-id"))
 
 
 def os_machine_id(*, termux: bool) -> str | None:
-    """The OS's own machine ID, or None where there is none (Termux, a Linux without /etc/machine-id). Confidential
-    (machine-id(5)): callers hash it and never print, log or store it."""
+    """The OS's own machine ID, or None where it has none or cannot give one (Termux, a missing registry value, no
+    ioreg). Confidential (machine-id(5)): callers hash it and never print, log or store it."""
     if termux:
         return None
     if sys.platform == "win32":
@@ -199,23 +192,35 @@ def os_machine_id(*, termux: bool) -> str | None:
 
         # The 64-bit view: a 32-bit Python reads WOW6432Node by default, which has no MachineGuid.
         access = winreg.KEY_READ | winreg.KEY_WOW64_64KEY
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0, access) as key:
-            value, _ = winreg.QueryValueEx(key, "MachineGuid")
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0, access) as key:
+                value, _ = winreg.QueryValueEx(key, "MachineGuid")
+        except OSError:
+            return None
         return str(value)
     elif sys.platform == "darwin":
-        out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True, check=True)
+        try:
+            out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True, check=True)
+        except (OSError, subprocess.CalledProcessError):
+            return None
         match = re.search(r'"IOPlatformUUID" = "([^"]+)"', out.stdout)
         return match.group(1) if match else None
     else:
-        path = Path("/etc/machine-id")
-        return (path.read_text(encoding="ascii").strip() or None) if path.is_file() else None
+        for path in _LINUX_MACHINE_IDS:
+            try:
+                text = path.read_text(encoding="ascii").strip()
+            except (OSError, UnicodeDecodeError):  # missing, unreadable or not ASCII: try the next, then give None
+                text = ""
+            if text and text != "uninitialized":
+                return text
+        return None
 
 
-def load_selection(path: Path, default_machine: str, cat: Catalog) -> tuple[Selection, tuple[str, ...]]:
+def load_selection(path: Path, machine: MachineCode | None, cat: Catalog) -> tuple[Selection, tuple[str, ...]]:
     """The selection and its warnings. No file yet (before `init`): nothing is selected."""
     if not path.exists():
-        return Selection(default_machine, (), (), (), None), ()
-    return parse_selection(tomllib.loads(path.read_text(encoding="utf-8")), default_machine, cat)
+        return Selection(machine, (), (), (), None), ()
+    return parse_selection(tomllib.loads(path.read_text(encoding="utf-8")), machine, cat)
 
 
 def load_seen(path: Path) -> Seen:
@@ -271,13 +276,19 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def write_selection(path: Path, sel: Selection) -> None:
-    """Sorted lists, so a tracked machine file diffs cleanly. Order never mattered: skip beats add beats preset."""
+    """Sorted lists, so a tracked machine file diffs cleanly. Order never mattered: skip beats add beats preset.
+    Stale names go back where they were written."""
+
+    def entries(key: SelectionKey, live: Iterable[str]) -> list[str]:
+        return sorted([*live, *(text for k, text in sel.stale if k == key)])
+
     root: dict[str, TomlValue] = {
-        "machine": sel.machine,
-        "presets": sorted(sel.presets),
-        "add": sorted(ref_text(r) for r in sel.add),
-        "skip": sorted(ref_text(r) for r in sel.skip),
+        "presets": entries("presets", sel.presets),
+        "add": entries("add", map(ref_text, sel.add)),
+        "skip": entries("skip", map(ref_text, sel.skip)),
     }
+    if sel.label is not None:
+        root["label"] = sel.label
     if sel.lock_mode is not None:
         root["lock_mode"] = sel.lock_mode.value
     header = "Machine selection, rewritten whole by `tool init`, `tool use` and `tool skip`: comments are not kept."

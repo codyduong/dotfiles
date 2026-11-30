@@ -20,8 +20,13 @@ Doc: TypeAlias = Mapping[tuple[str, ...], Mapping[str, TomlValue]]
 _BARE = re.compile(r"[A-Za-z0-9_-]+")
 
 
+def _quoted(s: str) -> str:
+    """A TOML basic string. JSON escapes the C0 controls TOML forbids raw; DEL it leaves alone, and TOML forbids it too."""
+    return json.dumps(s, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
 def _key(k: str) -> str:
-    return k if _BARE.fullmatch(k) else json.dumps(k, ensure_ascii=False)
+    return k if _BARE.fullmatch(k) else _quoted(k)
 
 
 def _val(v: TomlValue) -> str:
@@ -30,7 +35,7 @@ def _val(v: TomlValue) -> str:
     if isinstance(v, (int, float)):
         return repr(v)
     if isinstance(v, str):  # before Sequence: a str is one
-        return json.dumps(v, ensure_ascii=False)
+        return _quoted(v)
     if isinstance(v, Mapping):
         return "{ " + ", ".join(f"{_key(k)} = {_val(x)}" for k, x in v.items()) + " }"
     return "[" + ", ".join(_val(x) for x in v) + "]"

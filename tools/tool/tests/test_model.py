@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from tool.host import host_from
+from tool.identity import MachineCode
 from tool.kinds import Kind, Pin, PluginKind
 from tool.loader import load_catalog, load_selection, load_tool_config
 from tool.model import (
@@ -20,11 +21,10 @@ from tool.model import (
     PluginDecl,
     PresetId,
     Selection,
-    parse_catalog,
-    parse_selection,
     resolve,
     unmanaged,
 )
+from tool.parse import parse_catalog, parse_selection
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 PLUGINS = {"foo": PluginDecl(PluginKind("foo"), "https://example.invalid/mise-foo#" + "0" * 40, Pin.ROLLING)}
@@ -70,16 +70,24 @@ def test_catalog_errors_are_collected() -> None:
     )
 
 
-def test_stale_selection_refs_are_warnings_and_are_dropped() -> None:
+def test_stale_selection_refs_are_warnings_ignored_and_kept() -> None:
+    """The user: "Keep the entry in the file and ignore it until the package comes back.\""""
     cat = load_catalog(FIXTURES / "env", load_tool_config(FIXTURES / "env"))
     raw = {"presets": ["workstation", "gamer"], "add": ["lazygit", "lazyvim", "group:nope"], "skip": ["zig", "zag"]}
-    assert parse_selection(raw, "laptop", cat) == (
-        Selection("laptop", (PresetId("workstation"),), (ItemRef(ItemId("lazygit")),), (ItemRef(ItemId("zig")),), None),
+    assert parse_selection(raw, MachineCode("ebbf3f"), cat) == (
+        Selection(
+            MachineCode("ebbf3f"),
+            (PresetId("workstation"),),
+            (ItemRef(ItemId("lazygit")),),
+            (ItemRef(ItemId("zig")),),
+            None,
+            stale=(("presets", "gamer"), ("add", "lazyvim"), ("add", "group:nope"), ("skip", "zag")),
+        ),
         (
-            "selection presets: `gamer` is not in the catalog; ignored",
-            "selection add: `lazyvim` is not in the catalog; ignored",
-            "selection add: `group:nope` is not in the catalog; ignored",
-            "selection skip: `zag` is not in the catalog; ignored",
+            "selection presets: `gamer` is not in the catalog; ignored, kept",
+            "selection add: `lazyvim` is not in the catalog; ignored, kept",
+            "selection add: `group:nope` is not in the catalog; ignored, kept",
+            "selection skip: `zag` is not in the catalog; ignored, kept",
         ),
     )
 
@@ -87,17 +95,18 @@ def test_stale_selection_refs_are_warnings_and_are_dropped() -> None:
 def test_a_malformed_selection_is_still_an_error() -> None:
     cat = load_catalog(FIXTURES / "env", load_tool_config(FIXTURES / "env"))
     with pytest.raises(CatalogError) as e:
-        parse_selection({"add": "lazygit", "skip": ["zag"], "lock_mode": "sometimes"}, "laptop", cat)
+        parse_selection({"add": "lazygit", "skip": ["zag"], "lock_mode": "sometimes", "label": 1}, MachineCode("ebbf3f"), cat)
     assert e.value.problems == (
         "selection: `add` must be a list of strings",
         "selection lock_mode: one of ['new-installs', 'exact']",
+        "selection: `label` must be a string",
     )
 
 
 def test_unmanaged_is_what_this_selection_does_not_emit() -> None:
     env = FIXTURES / "env"
     cat = load_catalog(env, load_tool_config(env))
-    sel, _ = load_selection(FIXTURES / "state" / "selection.toml", "laptop", cat)
+    sel, _ = load_selection(FIXTURES / "state" / "selection.toml", MachineCode("ebbf3f"), cat)
     desired = resolve(cat, sel, host_from("Windows", {}, termux=False))
     found = (
         Found(Kind.MISE, PkgId("ripgrep")),  # emitted: managed

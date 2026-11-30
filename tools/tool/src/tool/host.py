@@ -77,7 +77,8 @@ def family_for(system: str, os_release: Mapping[str, str], *, termux: bool) -> F
 
 
 # Distributions whose VERSION_ID is too fine to key a lock entry by. Alpine's repository is per major.minor
-# (v3.23 serves 3.23.0 to 3.23.3); Tumbleweed's VERSION_ID is a snapshot date on a rolling repository.
+# (v3.23 serves 3.23.0 to 3.23.3); Tumbleweed's VERSION_ID is a snapshot date on a rolling repository. Alpine edge
+# is rolling too: its VERSION_ID is the next release plus a suffix (`3.22.0_alpha20250108`), so a `_` marks it.
 _MAJOR_MINOR: Final[frozenset[str]] = frozenset({"alpine"})
 _ROLLING: Final[frozenset[str]] = frozenset({"opensuse-tumbleweed"})
 
@@ -90,6 +91,8 @@ def release_for(os_release: Mapping[str, str]) -> str | None:
         return None
     version = os_release.get("VERSION_ID")
     if version and distro in _MAJOR_MINOR:
+        if "_" in version:
+            return None
         version = ".".join(version.split(".")[:2])
     version = version or os_release.get("VERSION_CODENAME")
     return f"{distro}-{version}" if version else None

@@ -1,8 +1,7 @@
 """The source model: catalog items with per-host sources, presets, selection, seen. Pure and OS-agnostic.
 
-TOML enters once, at `parse_catalog` and `parse_selection`, and leaves as the frozen types below; both collect
-every problem before raising. A `mise:` source's options pass through to mise untouched, except `os`: the tag keys
-choose the OS. `Host` is an argument, never read from the environment here, so any OS resolves on any machine.
+TOML enters once, in parse.py, and leaves as the frozen types below. `Host` is an argument, never read from the
+environment here, so any OS resolves on any machine.
 """
 
 from __future__ import annotations
@@ -10,10 +9,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, NewType, assert_never
+from typing import Literal, NewType
 
-from .host import KNOWN_TAGS, Host, Tag
-from .kinds import Kind, KindInfo, Pin, PluginKind, Route, id_key, info, plugin_info
+from .host import Host, Tag
+from .identity import MachineCode
+from .kinds import Kind, KindInfo, Pin, PluginKind, id_key
 from .tomlw import TomlValue
 
 ItemId = NewType("ItemId", str)  # "ripgrep", or "community/ripgrep" for a registry item
@@ -28,10 +28,6 @@ class CatalogError(Exception):
     def __init__(self, problems: Sequence[str]) -> None:
         super().__init__("\n".join(problems))
         self.problems = tuple(problems)
-
-
-class _Bad(Exception):  # one problem at one place, collected by the caller
-    pass
 
 
 class LockPolicy(StrEnum):
@@ -146,17 +142,22 @@ class GroupRef:
 
 
 Ref = ItemRef | GroupRef  # "ripgrep" or "group:gaming" in the file
+SelectionKey = Literal["presets", "add", "skip"]
 
 
 @dataclass(frozen=True, slots=True)
 class Selection:
-    """Intent. Written by `init`, `use`, `skip`. Machine-local by default; may be a tracked machines/<name>.toml."""
+    """Intent. Written by `init`, `use`, `skip`. Machine-local by default; may be a tracked machines/<code>.toml."""
 
-    machine: str  # the identity `init` derived, `<name>-<6 hex>`
+    machine: MachineCode | None  # this machine's code, from machine.toml, never from the file; None before `init`
     presets: tuple[PresetId, ...]
     add: tuple[Ref, ...]
     skip: tuple[Ref, ...]  # skip beats add beats preset
     lock_mode: LockMode | None  # per-machine override of env/tool.toml [host_lock] mode
+    # Names the catalog lacks, as written: resolution never sees them, and every rewrite keeps them, so an entry
+    # takes effect again when its package comes back.
+    stale: tuple[tuple[SelectionKey, str], ...] = ()
+    label: str | None = None  # `label = "desktop"`: for people reading git; the tool never matches on it
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,214 +176,6 @@ class Resolved:
 
 
 Desired = tuple[Resolved, ...]  # what THIS host should have, in catalog order
-
-
-# --------------------------------------------------------------------------------------- parsing
-
-
-def parse_ref(text: str) -> Ref:
-    return GroupRef(GroupId(text.removeprefix("group:"))) if text.startswith("group:") else ItemRef(ItemId(text))
-
-
-def ref_text(ref: Ref) -> str:
-    match ref:
-        case ItemRef(item):
-            return item
-        case GroupRef(group):
-            return f"group:{group}"
-        case _ as unreachable:
-            assert_never(unreachable)
-
-
-_OWN_KEYS = frozenset({"use", "version", "lock", "unoffered"})
-_TOOL_RESERVED = frozenset({"os"})
-
-
-def parse_source(raw: Any, plugins: Mapping[str, PluginDecl]) -> Source:  # Any: tomllib output, validated here
-    if isinstance(raw, str):
-        table: Mapping[str, Any] = {"use": raw}
-    elif isinstance(raw, dict):
-        table = raw
-    else:
-        raise _Bad("expected a string or an inline table")
-    use = table.get("use")
-    if not isinstance(use, str):
-        raise _Bad('a source needs `use = "kind:id"`')
-    kind_text, sep, rest = use.partition(":")
-    if not sep or not rest:
-        raise _Bad(f'"{use}" is not "kind:id"')
-    pkg = PkgId(rest)
-    kind: Kind | PluginKind
-    if kind_text in plugins:
-        kind, ki = plugins[kind_text].name, plugin_info(plugins[kind_text].pin)
-    else:
-        try:
-            kind = Kind(kind_text)
-        except ValueError:
-            raise _Bad(f'unknown kind "{kind_text}" (built in, or declared in tool.toml [kinds])') from None
-        ki = info(kind)
-    opts = {k: v for k, v in table.items() if k not in _OWN_KEYS}
-    extra = set(opts) & _TOOL_RESERVED if ki.opts is None else set(opts) - ki.opts
-    if extra:
-        raise _Bad(f"{kind} sources do not take {sorted(extra)}")
-    version = table.get("version")
-    if isinstance(version, list) and not ki.takes_version_list:
-        raise _Bad("only a mise tool takes a list of versions")
-    for key in ("lock", "unoffered"):
-        if key in table and ki.route not in (Route.MISE_PKG, Route.PLUGIN, Route.NATIVE):
-            raise _Bad(f"`{key}` applies to host packages only")
-    match ki.route:
-        case Route.TOOL:
-            if isinstance(version, list) and all(isinstance(v, str) for v in version):
-                return Tool(pkg, tuple(version), opts)
-            if version is None or isinstance(version, str):
-                return Tool(pkg, version or "latest", opts)
-            raise _Bad("`version` must be a string or a list of strings")
-        case Route.MISE_PKG | Route.PLUGIN | Route.NATIVE:
-            if version is not None and not isinstance(version, str):
-                raise _Bad("`version` must be a string")
-            if version is not None and not ki.takes_hand_pin:
-                raise _Bad(f"{kind} keeps only the newest build: a `version` pin can never be honoured")
-            try:
-                lock = LockPolicy(table.get("lock", "default"))
-            except ValueError:
-                raise _Bad(f"`lock` is one of {[p.value for p in LockPolicy]}") from None
-            try:
-                unoffered = None if "unoffered" not in table else Unoffered(table["unoffered"])
-            except ValueError:
-                raise _Bad(f"`unoffered` is one of {[u.value for u in Unoffered]}") from None
-            return Package(kind, pkg, ki, version, lock, unoffered, opts)
-        case Route.SCRIPT | Route.DOTFILES if version is not None:
-            raise _Bad(f"{kind} sources take no `version`")
-        case Route.SCRIPT:
-            return Script(pkg)
-        case Route.DOTFILES:
-            return _dotfiles(pkg, opts)
-        case _ as unreachable:
-            assert_never(unreachable)
-
-
-def _dotfiles(path: str, opts: Mapping[str, Any]) -> Dotfiles:
-    target, exclude, mode = opts.get("target"), opts.get("exclude", []), opts.get("mode")
-    if target is not None and not isinstance(target, str):
-        raise _Bad("`target` must be a path string")
-    if not (isinstance(exclude, list) and all(isinstance(e, str) for e in exclude)):
-        raise _Bad("`exclude` must be a list of glob strings")
-    try:
-        deploy_mode = None if mode is None else DeployMode(mode)
-    except ValueError:
-        raise _Bad(f"`mode` is one of {[m.value for m in DeployMode]}") from None
-    return Dotfiles(path, target, tuple(exclude), deploy_mode)
-
-
-def parse_catalog(
-    group_files: Mapping[GroupId, Mapping[str, Any]],
-    presets_raw: Mapping[str, Any],
-    plugins: Mapping[str, PluginDecl],
-) -> Catalog:
-    """The catalog's only validator; downstream trusts the types. A tool key requested two different ways is
-    caught in compile, which owns the tool declaration."""
-    problems: list[str] = []
-    items: dict[ItemId, Item] = {}
-    groups: dict[GroupId, str] = {}
-    for gid, doc in group_files.items():
-        groups[gid] = str(doc.get("description", ""))
-        for name, body in doc.items():
-            if name == "description":
-                continue
-            at = f"catalog/{gid}.toml [{name}]"
-            if not isinstance(body, dict):
-                problems.append(f"{at}: expected a table")
-                continue
-            iid = ItemId(name)
-            if iid in items:
-                problems.append(f"{at}: item also defined in group {items[iid].group}")
-                continue
-            where: dict[Tag, tuple[Source, ...]] = {}
-            for key, val in body.items():
-                if key == "note":
-                    continue
-                if Tag(key) not in KNOWN_TAGS:
-                    problems.append(f"{at}: unknown host tag `{key}`")
-                    continue
-                try:
-                    raw_sources = [] if val is False else val if isinstance(val, list) else [val]
-                    where[Tag(key)] = tuple(parse_source(r, plugins) for r in raw_sources)
-                except _Bad as e:
-                    problems.append(f"{at}.{key}: {e}")
-            items[iid] = Item(iid, gid, where, str(body.get("note", "")))
-    presets = _parse_presets(presets_raw, groups, problems)
-    if problems:
-        raise CatalogError(problems)
-    return Catalog(items, groups, presets)
-
-
-def _parse_presets(raw: Mapping[str, Any], groups: Mapping[GroupId, str], problems: list[str]) -> dict[PresetId, Preset]:
-    out: dict[PresetId, Preset] = {}
-    for name, body in raw.get("preset", {}).items():
-        pid = PresetId(name)
-        out[pid] = Preset(
-            pid,
-            str(body.get("description", "")),
-            tuple(PresetId(e) for e in body.get("extends", [])),
-            tuple(GroupId(g) for g in body.get("groups", [])),
-        )
-    for p in out.values():
-        problems.extend(f"preset {p.id}: unknown group {g}" for g in p.groups if g not in groups)
-        problems.extend(f"preset {p.id}: unknown preset {e}" for e in p.extends if e not in out)
-
-    def cyclic(pid: PresetId, path: tuple[PresetId, ...]) -> bool:
-        return pid in path or any(cyclic(e, (*path, pid)) for e in out[pid].extends if e in out)
-
-    problems.extend(f"preset {p.id}: extends itself through a cycle" for p in out.values() if cyclic(p.id, ()))
-    return out
-
-
-def parse_selection(raw: Mapping[str, Any], default_machine: str, cat: Catalog) -> tuple[Selection, tuple[str, ...]]:
-    """A malformed file is a collected `CatalogError`. A preset, item or group the catalog no longer has is a warning,
-    and the selection drops it: a stale name must not block `skip` or `use`, the verbs that rewrite the file."""
-    problems: list[str] = []
-    warnings: list[str] = []
-
-    def strings(key: str) -> list[str]:
-        value = raw.get(key, [])
-        if isinstance(value, list) and all(isinstance(v, str) for v in value):
-            return value
-        problems.append(f"selection: `{key}` must be a list of strings")
-        return []
-
-    def known(key: str, text: str, found: bool) -> bool:
-        if not found:
-            warnings.append(f"selection {key}: `{text}` is not in the catalog; ignored")
-        return found
-
-    def in_catalog(ref: Ref) -> bool:
-        match ref:
-            case ItemRef(item):
-                return item in cat.items
-            case GroupRef(group):
-                return group in cat.groups
-            case _ as unreachable:
-                assert_never(unreachable)
-
-    presets = tuple(PresetId(p) for p in strings("presets") if known("presets", p, p in cat.presets))
-
-    def refs(key: str) -> tuple[Ref, ...]:
-        return tuple(r for r in map(parse_ref, strings(key)) if known(key, ref_text(r), in_catalog(r)))
-
-    add, skip = refs("add"), refs("skip")
-    lock_mode: LockMode | None = None
-    if (mode := raw.get("lock_mode")) is not None:
-        try:
-            lock_mode = LockMode(mode)
-        except ValueError:
-            problems.append(f"selection lock_mode: one of {[m.value for m in LockMode]}")
-    machine = raw.get("machine", default_machine)
-    if not isinstance(machine, str):
-        problems.append("selection: `machine` must be a string")
-    if problems:
-        raise CatalogError(problems)
-    return Selection(machine, presets, add, skip, lock_mode), tuple(warnings)
 
 
 # --------------------------------------------------------------------------------------- resolution

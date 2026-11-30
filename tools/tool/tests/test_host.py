@@ -39,6 +39,7 @@ def test_unsupported_system_is_an_error() -> None:
         ({"ID": "alpine", "VERSION_ID": "3.21.0"}, "alpine-3.21"),  # a point release keeps its repo: v3.21
         ({"ID": "alpine", "VERSION_ID": "3.20.3"}, "alpine-3.20"),
         ({"ID": "opensuse-tumbleweed", "VERSION_ID": "20241104"}, None),  # a snapshot date, not a release
+        ({"ID": "alpine", "VERSION_ID": "3.22.0_alpha20250108"}, None),  # edge: rolling, not 3.22 (unverified on edge)
         ({"ID": "opensuse-leap", "VERSION_ID": "15.6"}, "opensuse-leap-15.6"),
         ({"ID": "arch", "BUILD_ID": "rolling"}, None),
         ({"ID": "debian"}, None),

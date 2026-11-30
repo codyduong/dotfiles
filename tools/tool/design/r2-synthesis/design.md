@@ -60,6 +60,7 @@ a `pkg`) and the launcher `~/.local/bin/<tool>` (written by stage0, one line) ne
 
 ```text
 $ tool init
+this machine is ebbf3f
 Host: windows (tags: windows any)             # Termux: termux (tags: termux android unix any)
 Presets:  base (dotfiles core shell cli)  dev (+dev cloud editors containers)
           workstation (+desktop)  personal (+gaming creative)
@@ -69,7 +70,7 @@ Add [none]: 3d-printing
 wrote ~/.config/tool/selection.toml   (this machine only; offered items are recorded in seen.toml)
 
 $ tool apply
-Plan for laptop (windows), host-lock mode new-installs:
+Plan for ebbf3f (windows), host-lock mode new-installs:
   mise tools     28   (env/mise.lock)
   winget         14   (2 pinned for a new install, 8 float, 4 self-updating)
   native          3   (psgallery)
@@ -157,10 +158,10 @@ Platform-specific is orthogonal: any rung can sit under a single OS key, and oth
 `[host_lock] mode`, and optional `[kinds.*]` (community mise plugins) and `[registries.*]`.
 
 Presets (`env/presets.toml`, v1 format kept): named group lists with `extends`. Selection (`~/.config/tool/selection.toml`,
-or a tracked `env/machines/<name>.toml`, open question 2):
+or a tracked `env/machines/<code>.toml` such as `env/machines/5c4051.toml`, open question 2):
 
 ```toml
-machine = "laptop"
+# label = "laptop"                           # optional, for people reading git; the tool never matches on it
 presets = ["workstation"]
 add = ["group:3d-printing", "lazygit"]      # skip beats add beats preset
 skip = ["zig", "chrome"]
@@ -206,7 +207,8 @@ machine, in both modes, because those sources are immutable (aqua/github/http re
 | Source model | `env/tool.toml`, `env/catalog/*.toml`, `env/presets.toml`, `env/scripts/<id>/{test,run}.*` | yes | the user, in a text editor; no code writes them |
 | Tool versions (all OS, all items) | `env/mise.lock` | yes | mise, through `mise lock` run by `tool lock`/`upgrade` |
 | Host versions | `env/host.lock` | yes | `<tool>`: first sighting in `apply`, `upgrade`, `lock --accept` |
-| Machine selection | `~/.config/tool/selection.toml` (or `env/machines/<name>.toml`) | no (or yes) | `init`, `use`, `skip` |
+| Machine code | `~/.config/tool/machine.toml` | no | `init` |
+| Machine selection | `~/.config/tool/selection.toml` (or `env/machines/<code>.toml`) | no (or yes) | `init`, `use`, `skip` |
 | History | `~/.config/tool/seen.toml` | no | `init`, `offer` |
 | **Compile output: machine** | `~/.config/mise/conf.d/50-tool-generated.toml` | no | `apply`, overwritten every run |
 | **Compile output: lock copy** | `~/.config/mise/mise.lock` | no | `apply`: a plain copy of `env/mise.lock`, repo to machine |
@@ -219,13 +221,14 @@ machine, in both modes, because those sources are immutable (aqua/github/http re
   native, plugin, local) and its **pin class**. Validation, routing and lock policy all read it; `assert_never` makes the
   type checker fail the build when a kind lacks an arm. No other file lists kinds (single source of truth).
 - `model.py`: `Item{id, group, where: {Tag -> tuple[Source]}}`, `Source{kind, id, version, lock, opts}`, `Catalog`,
-  `Preset`, `Selection`, `Seen`, `Resolved`/`Desired`. `parse_catalog` is a pure function over tomllib output and the
-  one validator (unknown tag, unknown kind, per-kind option keys, duplicate ids, preset cycles, a `version` pin on a
-  rolling source); it returns **every** problem at once. `resolve(catalog, selection, host)` and `pending(...)` are pure:
+  `Preset`, `Selection`, `Seen`, `Resolved`/`Desired`. `resolve(catalog, selection, host)` and `pending(...)` are pure:
   `Host` is an argument, never read from the environment inside the model, so any OS compiles on any machine.
-- `host.py`: `Host{name, tags, mise_os, release}`. `tags_for` is the whole OS-detection policy and the only place
-  that knows Termux is not `linux`. Pure, so every OS is a unit test.
-- `locks.py`: `HostLock`, `Request = Pinned | Latest`, `lock_key`, **`decide`**: the entire lock policy as one pure function
+- `parse.py`: the only place TOML becomes the model. `parse_catalog` and `parse_selection` are pure functions over
+  tomllib output and the one validator (unknown tag, unknown kind, per-kind option keys, duplicate ids, preset cycles, a
+  `version` pin on a rolling source); each returns **every** problem at once.
+- `host.py`: `Host{family, release}`, with `tags` from one table. `family_for` and `host_from` are the whole
+  OS-detection policy and the only place that knows Termux is not `linux`. Pure, so every OS is a unit test.
+- `locks.py`: `HostLock`, `Install = Pinned | Downgrade | Latest`, `Request = Install | Withheld`, `lock_key`, **`decide`**: the entire lock policy as one pure function
   (below), plus `requests_for`.
 - `compile.py`: `compile_machine(Desired, Host, requests) -> Compiled` and `compile_universe(Catalog, hosts)`, rendering
   to mise TOML. `tool_decl(Source)` is the single place an item becomes a mise tool request, shared by the machine file and
@@ -247,7 +250,7 @@ dict probe each; "what is new" is one set difference over `Seen`; no index or ca
 PowerShell absent (`sample/generated/machine.windows.toml`, abridged):
 
 ```toml
-# GENERATED by tool from env/ (selection: ..., laptop). Do not edit: the next `tool apply` overwrites this file.
+# GENERATED by tool from env/ (selection: ..., ebbf3f). Do not edit: the next `tool apply` overwrites this file.
 # native (tool runs these, not mise): psgallery:PSFzf=2.5.22, psgallery:posh-git=1.1.0, psgallery:PSReadLine=latest
 # scripts: mise-shims-path, meslo-font
 # dotfiles roots, in overlay order: shared/home, windows/.files/%USERPROFILE%, ...
@@ -402,7 +405,7 @@ it records what is installed. `lock` alone never moves a host entry.
   `manylinux`, `macosx_arm64`), so it runs in the same uv environment anywhere; the PyPI `pyright` package is a wrapper that
   needs Node (`nodeenv` or `nodejs-wheel`). It runs in CI and on dev machines only; no machine needs it to *use* `<tool>`.
 - Discipline encoded in types: `NewType` ids (`ItemId`, `GroupId`, `PkgId`, `LockKey`, `Tag`), frozen `slots` dataclasses,
-  `StrEnum` plus exhaustive `match` with `assert_never` (`kinds.info`, `compile`), `Request = Pinned | Latest` (a sum type, so
+  `StrEnum` plus exhaustive `match` with `assert_never` (`kinds.info`, `compile`), `Request = Pinned | Downgrade | Latest | Withheld` (a sum type, so
   "pinned but no version" is unrepresentable), `Any` only where tomllib output enters (`model.parse_*`, `loader.py`), no `cast`, no
   `type: ignore`, no wire/dict types on any public signature.
 - uv per OS:
@@ -755,57 +758,164 @@ below is pending user acceptance.**
     `PickVersion` and `DropPin` would mean editing the catalog's `version`, which `tool` never writes. That is open.
   - The fixture `tool.toml` documents `unoffered = "skip"`. The "Where mode (a)/(b) is configured" table and the last
     column of the per-manager table predate R3 and still say a gone version installs latest.
-- **R4. Machine identity.** This resolves the identity half of open question 2. The user: "2. Proposal sounds good
-  (although I would prefer some machine identity derived if possible, ie. its very easy for someone to accidentally
-  name the same machine twice, so it should be the name they select and a machine derived identity or disambiguator
-  (what is typical on networks or et cetera?)." The approved scheme, verbatim: "`<name>-<6 hex>`, for example
-  `desktop-3f9a2c`. You choose the name at `tool init`. The 6 hex characters are a hash of the OS machine ID using a
-  fixed tool-specific key, so the raw ID never lands in the repo." "Where there's no OS ID, `init` generates a random ID
-  once and saves it in local state." "If `env/machines/<name>.toml` already exists with a different hash, `init` stops.
-  It asks you to pick another name, or to confirm this is the same machine after a reinstall." What is built:
-  - `identity.py` (pure). `derive(name, machine_id)` is the first 6 hex characters of HMAC-SHA256 over the machine ID,
-    keyed with the constant `b"tool/machine-identity/v1"`. That key must never change. machine-id(5), read from the
-    Ubuntu WSL distro, calls the ID "confidential" and says it "must not be exposed in untrusted environments". It says
-    to hash it "with a cryptographic, keyed hash function, using a fixed, application-specific key".
-    `name_conflict(here, recorded, reclaim=)` is the duplicate rule.
+- **R4. Machine identity.** **Superseded by R8**, except the keyed derivation and the OS reads, which R8 keeps. This
+  resolved the identity half of open question 2. The user approved a `<name>-<6 hex>` identity: a name chosen at
+  `tool init`, plus 6 hex characters of a hash of the OS machine ID under a fixed tool-specific key, "so the raw ID never
+  lands in the repo". "Where there's no OS ID, `init` generates a random ID once and saves it in local state." What
+  stays in force:
+  - `identity.derive` is the first 6 hex characters of HMAC-SHA256 over the machine ID, keyed with the constant
+    `b"tool/machine-identity/v1"`. That key must never change. machine-id(5), read from the Ubuntu WSL distro, calls the
+    ID "confidential" and says it "must not be exposed in untrusted environments". It says to hash it "with a
+    cryptographic, keyed hash function, using a fixed, application-specific key".
   - `loader.os_machine_id(termux=)` reads the Windows `HKLM\SOFTWARE\Microsoft\Cryptography` `MachineGuid` with
     `winreg` in the 64-bit view, Linux `/etc/machine-id`, and macOS `IOPlatformUUID` from
     `ioreg -rd1 -c IOPlatformExpertDevice`. On Termux, and anywhere without an ID, it returns None.
-  - `~/.config/tool/machine.toml` is local and written only by `init`. It holds `identity`, plus `random_id` only where
-    the OS has no ID. `random_id` is `secrets.token_hex(16)`, generated once and reused by later `init` runs, so a
-    rename keeps the hash. Tracked files get only the identity.
-  - `tool init <name> [--reclaim]` derives the identity and reads the `machine` that `env/machines/<name>.toml`
-    records. If that differs, it prints the conflict with both ways out and exits 1. `--reclaim` is the explicit "same
-    machine after a reinstall" flag. On success it writes `machine.toml`, then reaches the old stub (presets, selection,
-    seen).
-  - Hostname identity is gone. `Host` loses `name`, and universe hosts go by `family`. `load_context` reads the
-    identity from `machine.toml`. The tracked selection is `env/machines/<identity name>.toml`, and a selection's
-    `machine` holds the full identity.
-  - Judgment calls. A name is a lowercase hostname label (`[a-z0-9]`, inner hyphens), because it becomes a file name,
-    and `Desktop` and `desktop` are one file on Windows and two on Linux. Before `init` there is no identity, so only
-    the local selection is read, and a fresh home's generated header says `(selection: )`. After `--reclaim`, the
-    tracked file keeps the old identity until `init` writes the selection, which is still a stub. A tracked file from
-    before R4 records a bare name (`machine = "desktop"`), so `init desktop` refuses until `--reclaim`. `load_context`
-    does not re-check the stored identity against the OS ID, so a copied state dir carries its identity to another
-    machine.
-  - Fixture and golden change. `env/machines/desktop.toml` records `desktop-5c4051` and `state/selection.toml`
-    records `laptop-ebbf3f`, hashes of fake IDs. The three machine goldens changed only in their header line.
+  - Hostname identity is gone. `Host` has no `name`, and universe hosts go by `family`. `load_context` reads the code
+    from `machine.toml`.
+  - Before `init` there is no code, so only the local selection is read, and a fresh home's generated header says
+    `(selection: )`. `load_context` does not re-check the stored code against the OS ID, so a copied state dir carries
+    its code to another machine.
   - Verified on this Windows machine by a scratch script that printed only shapes, never the value: `MachineGuid`
     reads in the default and 64-bit views, is absent from the 32-bit view, and `os_machine_id` returns a GUID-shaped
     string. **Not run anywhere:** the macOS `ioreg` path, the Linux `/etc/machine-id` path, and the Termux path on a
     device. The tests cover the random-ID path with the OS read stubbed.
+  - Superseded by R8: names and their rules, the name conflict check, `tool init <name> [--reclaim]`, `random_id` in
+    `machine.toml`, the `<identity name>.toml` tracked file and the R4 fixtures.
 - **R5.** The stale mode (b) sentence in "The compile, with real output" (item 14) now names
   `Latest(reason='ahead-of-lock')`. It is the one edit outside this section and "Open questions and risks".
+
+Fix round 2 (2026-11-23): the user's answers to the round 2 approval doc, and the approved bug fixes and cleanup.
+Checks after it: `mypy --strict` (24 files, no issues) and pytest (75 passed, 1 skipped: the same POSIX file-mode
+test), both run as `uv run --no-project --with mypy --with pytest ...`. **Every entry below is pending user
+acceptance.** Outside this section only open question 2 changed. The file table in "Files: one owner each" and the
+paragraph before "Where mode (a)/(b) is configured" said `env/machines/<name>.toml` until R7 changed them to
+`<name>-<6hex>.toml`, and R8 to `<code>.toml`. R4's bullets keep the R4 name.
+
+- **R6. Fix round 2.**
+  - **Same-name machines (decision 1).** Superseded by R8, with its `--reclaim` rename, its judgment calls and its
+    pre-R4 file handling.
+  - **Stale selection names are kept (decision 2).** The user: "Keep the entry in the file and ignore it until the
+    package comes back. The warning says "ignored, kept"." This replaces R1's judgment call. `Selection.stale` holds
+    each name the catalog lacks, with its key (`presets`, `add` or `skip`), as written. Resolution never sees it.
+    `write_selection` puts it back in its list, sorted with the rest, so every rewrite keeps it. The warning ends
+    `; ignored, kept`.
+  - **Machine names (decision 3).** Superseded by R8: there are no names.
+  - **Decision 4.** "Defer until the code that writes selections exists." Nothing is built.
+  - **Decision 5 and the cleanup.** The user: "Delete the unused "pick a version" and "drop the pin" options now.
+    Design the prompt when the interactive install flow is built. Default stays "skip and warn"." Deleted:
+    `locks.Resolution`, `AcceptLatest`, `PickVersion`, `DropPin`, `Warn`, `Resolve`, and `apply.unattended` with its
+    test. `Withheld` loses `key`, because the request map is keyed already. The `apply` docstring no longer describes
+    unbuilt steps. Before `init`, a selection's `machine` is None, not an empty string.
+  - **Bug fixes.**
+    - Mixed `unoffered`. `requests_for` takes the repo default and compares `unoffered or default`. An item with
+      `unoffered = "skip"` beside one that omits it no longer conflicts when the default is `skip`. `fragment`
+      passes `cfg.unoffered` through.
+    - A broken machine.toml. `load_context(read_code=False)` leaves it unread for `init`, and `init` warns and
+      replaces a file that does not parse. Every other verb still refuses it. **Accepted** (round 3): "a broken local
+      machine file is replaced with a warning". Under R8 the code changes, so the user copies the tracked file to the
+      new code.
+    - Machine-ID reads. An `OSError` from winreg or from starting ioreg, or ioreg exiting non-zero, gives None, and
+      `init` falls back to a random code.
+    - Linux machine ID. `/etc/machine-id`, then `/var/lib/dbus/machine-id`. An empty file or `uninitialized`
+      (machine-id(5): early boot) is skipped.
+    - A non-table `[host_lock]` or `[bootstrap]`. Each table is read once, so its error is reported once.
+    - Alpine edge. A `VERSION_ID` with `_` (`3.22.0_alpha20250108`) gives no release, as Tumbleweed does. Judgment
+      call: any `_` suffix counts as edge, which also covers `_rc`. **Not verified** on a real edge install.
+      **Accepted** (round 3): "any `_` in an Alpine version means edge".
+    - New tests: Termux through the real `os_machine_id`, where a second `init` keeps the code, and the Linux
+      read with stubbed paths.
+  - **Not run anywhere:** the macOS and Linux reads on real systems. The tests patch `sys.platform`, `subprocess.run`
+    and the Linux paths.
+
+Fix round 3 (2026-11-23): the user's answers to the round 3 approval doc, and the approved fixes and tidy-ups. Checks
+after it: `mypy --strict` (24 files, no issues) and pytest (83 passed, 1 skipped: the same POSIX file-mode test), run
+the same way. **Every entry below is pending user acceptance**, except the items the user approved by name, which R6
+now marks **Accepted**. Outside this section, the selection paragraph before "Where mode (a)/(b) is configured" and
+the "Files: one owner each" table said `env/machines/<name>-<6hex>.toml` until R8 changed it to `<code>.toml`.
+
+- **R7. Fix round 3.** Decisions 1 and 2, the stable-identity, crash-safe-reclaim and renamed-machine fixes, the
+  `reclaim_target` and `machine_files` tidy-ups, every judgment call and the open gap are **superseded by R8**.
+  - **The hint (decision 1).** Superseded by R8.
+  - **Bare `--reclaim` confirms (decision 2).** Superseded by R8, with the prompt.
+  - **Decision 3.** The six R6 items the user approved as a batch are marked **Accepted** where R6 lists them.
+  - **Decision 4.** `Withheld.gone` is kept: the future "skipped X: locked V no longer offered" warning needs it.
+  - **Fixes.**
+    - Stable identity, crash-safe reclaim, a renamed machine. Superseded by R8: the stored code always wins, and
+      there is no reclaim.
+    - Linux read errors. A machine-id file that cannot be read (`OSError`) or is not ASCII is skipped like a missing
+      one: the D-Bus copy is tried next, then None, and `init` falls back to a random code.
+    - Success-path tests: the macOS `ioreg` parse with fake output, and the Windows `MachineGuid` read through a fake
+      `winreg` module in the 64-bit view. Both run on every OS.
+  - **Tidy-ups, no behaviour change.** The `status`, `lock`, `upgrade`, `refresh_env` and `init` docstrings are one
+    contract line plus "Not built yet". `locks._unoffered` is the one place a package's policy falls back to the repo
+    default. `selection_path` returns early.
+  - Not done: the macOS and Linux reads are still unrun on real systems.
+
+Fix round 4 (2026-11-24): a simpler identity, and the approved tidy-ups. Checks after it: `mypy --strict` (25 files,
+no issues) and pytest (75 passed, 1 skipped: the same POSIX file-mode test), run the same way. **Every entry below is
+pending user acceptance**, except the quoted approvals. Outside this section, the selection paragraph and example
+before "Where mode (a)/(b) is configured", the "Files: one owner each" table and open question 2 changed.
+
+- **R8. Simpler identity.** The user approved, verbatim: "Drop names and reclaim, and almost all of that code and
+  every round 4 item goes with them." What stays: "Each machine has a 6-hex code derived from its OS machine ID, or a
+  stored random code where the OS gives none. The stored code always wins." "Its tracked file is
+  `env/machines/<code>.toml`, e.g. `env/machines/5c4051.toml`." "`tool init` takes no arguments and prints "this
+  machine is 5c4051"." What goes: "Machine names and their rules, `--reclaim`, the y/N prompt, the same-name hint, the
+  rename code and the file search." "Round 4's prompt and reclaim fixes become moot. Only the tidy-ups stay: the
+  Windows test fake, the side-effecting filter, the stale design paragraph, and the `model.py` split." "After an OS
+  reinstall the code changes. To keep the old selection, copy the file yourself: `cp env/machines/5c4051.toml
+  env/machines/ebbf3f.toml`, then commit." Also approved: "Allow `label = "desktop"` inside the file, for humans
+  reading git only. The tool never matches on it." This supersedes the earlier "reclaim renames" approval (R6) and the
+  "find by code" approval. Identity is now frozen. What is built:
+  - `identity.py` is `MachineCode`, `derive(machine_id)` and `parse_code(text)`. The key and the HMAC-SHA256 are R4's,
+    so a machine keeps the hex it had: `desktop-5c4051` is now `5c4051`. Deleted: `MachineName`, `Identity`,
+    `parse_name` and `parse_identity`.
+  - `~/.config/tool/machine.toml` holds `code` and nothing else. `tool init` keeps a stored code and does not read the
+    OS ID. With no stored code, it derives one from the OS ID, or stores `secrets.token_hex(3)` where the OS gives
+    none. It prints `this machine is <code>` to stdout, then reaches the old stub. A broken machine.toml is still
+    replaced with a warning, so `load_context(read_code=False)` stays.
+  - `loader.machine_path(env_dir, code)` is `env/machines/<code>.toml`, and `selection_path` takes the code.
+    `load_machine_code` and `write_machine_code` replace `MachineState`. Deleted: `machine_files`, `rename_machine`,
+    `apply.reclaim_target`, the `init <name>` argument, `--reclaim`, the prompt with its `interactive` plumbing, and
+    the hint.
+  - `label` is an optional string in a selection file. `parse_selection` validates it (a non-string is a collected
+    `CatalogError`), `write_selection` writes it back, and nothing else reads it.
+  - The fixture is `env/machines/5c4051.toml`, with `label = "desktop"`. The three machine goldens changed only in
+    their header line, from `laptop-ebbf3f` to `ebbf3f`.
+  - Tidy-ups, no behaviour change. The Windows "no ID" test uses the fake `winreg` with an `OpenKey` that raises
+    `OSError`, so it runs on every OS. `parse_selection` sorts kept and stale names with a local `kept(key)` and builds the
+    warnings from `stale`, replacing `triage`. The parsing half of `model.py` (`_Bad`, `parse_ref`, `ref_text`,
+    `parse_source`, `parse_catalog`, `parse_selection`) moved unchanged to `parse.py`. model.py is now 278 lines and
+    parse.py 254.
+  - Judgment calls:
+    - A selection file has no `machine` key. `Selection.machine` is the code from machine.toml, and the generated
+      header names it, as in `(selection: personal +3d-printing, 5c4051)`. A `machine` key in the file would go stale
+      after the approved `cp`: `ebbf3f.toml` would name `5c4051`. An old file's `machine` key is ignored like any
+      other unknown key, and the next rewrite drops it.
+    - The random code is 3 random bytes, stored as the code. `random_id` is gone: the stored code always wins, so
+      nothing would read it again.
+    - `locks.unoffered_policies` is kept. It has no caller in `src`, but neither has `probe_before_pin`, whose fourth
+      argument it builds (R3). Both wait for the install step.
+  - Cleanup after review, in the same round:
+    - `Selection.machine`, `load_selection` and `parse_selection` take `MachineCode | None`, not `str | None`.
+    - `load_context(claimed=)` is `read_code=`.
+    - A stored code that is not a code (any verb but `init`) fails with the path of `machine.toml` and "Run `tool init`
+      to replace it.", instead of the bare "not a machine code".
+    - `tomlw` escapes U+007F, which JSON leaves raw and TOML forbids, so a written file always loads again.
+  - Open, for the `init` picker: today `init` loads with `read_code=False`, so `ctx.selection` is always the local
+    `~/.config/tool/selection.toml`, even when `env/machines/<code>.toml` exists. When the picker is built, it must work
+    out the selection path again (`selection_path`) once the code is known, before it reads or writes a selection.
+  - Not done: the macOS and Linux reads are still unrun on real systems.
 
 ## Open questions and risks
 
 Questions (the user's answer is the resolution):
 
 1. Tool name? (It appears in launchers, stage0, the `tools/<tool>/` directory and the generated-file header.)
-2. Named machine selections (grounding-v3). Machine identity is resolved (reconciliation R4): `<name>-<6 hex>`, chosen
-   at `tool init`, replaces the hostname. Still open: the design supports both locations. If
-   `env/machines/<name>.toml` exists for this machine's name it is the selection, else the local file. Keep that one
-   lookup rule, or pick one location?
+2. Named machine selections (grounding-v3). Machine identity is resolved and frozen (reconciliation R8): a 6-hex code
+   from the OS machine ID, or a stored random code, replaces the hostname, and `tool init` prints it. Tracked files are
+   `env/machines/<code>.toml`. Still open: the design supports both locations. If `env/machines/<code>.toml` exists
+   for this machine it is the selection, else the local file. Keep that one lookup rule, or pick one location?
 3. Own dotfile deploy (about 70 lines, chosen) or an emitter to mise dotfile groups (smaller, younger surface)?
 4. `tools/<tool>/` lives in the dotfiles repo and splits out later with `git subtree split` (nothing in it names the repo).
    Or a separate repo from day one (round-1 B's choice, with no binary to publish now)?
