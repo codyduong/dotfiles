@@ -106,8 +106,10 @@ macos = "mise:github:oasdiff/oasdiff"
 any = "mise:oxipng"
 
 [poetry]
-any = "mise:pipx:poetry"
-note = "replaces the curl | py poetry installer in install.ps1"
+# Not mise:pipx:poetry. With uv, mise locks a PyPI tool's dependency graph in a sidecar dir beside mise.lock
+# (.mise/locks/), and `install --locked` refuses the tool without it; ireru deploys only the fragment and mise.lock.
+any = "script:poetry"
+note = "replaces the curl | py poetry installer in install.ps1; installed by `uv tool install`"
 
 [postgresql]
 windows = "winget:PostgreSQL.PostgreSQL.17"
@@ -172,8 +174,11 @@ windows = { use = "winget:Yaak.app", lock = "ignore" }
 any = "mise:npm:@yaakapp/cli"
 
 [yarn]
-any = "mise:yarn"
-note = "replaces npm install -g yarn in install.ps1; Windows behaviour of the yarn backend is unverified"
+# Classic 1.x, as `npm install -g yarn` installed. For Berry (2 to 5) the yarn plugin returns no download URL, so the
+# lock has none and `install --locked` refuses it; aqua:yarnpkg/berry locks one, but its extensionless yarn.js does not
+# run on Windows.
+any = { use = "mise:yarn", version = "1" }
+note = "replaces npm install -g yarn in install.ps1"
 
 [zig]
 any = "mise:zig"
