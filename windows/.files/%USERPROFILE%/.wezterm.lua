@@ -1,6 +1,10 @@
 local wezterm = require("wezterm")
 local act = wezterm.action
 
+-- only hide the title bar when komorebi is managing windows
+local _, tasklist = wezterm.run_child_process({ "tasklist", "/FI", "IMAGENAME eq komorebi.exe", "/NH" })
+local komorebi_running = tasklist:find("komorebi.exe", 1, true) ~= nil
+
 local config = {
 	-- use pwsh
 	default_prog = { "C:/Program Files/PowerShell/7/pwsh.exe", "-NoExit", "-NoLogo", "-command", "cls" },
@@ -30,7 +34,7 @@ local config = {
 	use_fancy_tab_bar = false,
 	tab_max_width = 30,
 	adjust_window_size_when_changing_font_size = false,
-	window_decorations = "RESIZE",
+	window_decorations = komorebi_running and "RESIZE" or "TITLE|RESIZE",
 
 	-- use custom leaders
 	leader = { key = "_", mods = "SHIFT|CTRL|SUPER|ALT" },

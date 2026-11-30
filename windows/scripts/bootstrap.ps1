@@ -1,52 +1,24 @@
-[CmdletBinding(DefaultParametersetName = 'none')] 
+[CmdletBinding()]
 param (
-  [Parameter(Position = 0, ParameterSetName = "remote")]
-  [boolean]
-  $isBootstrappingFromRemote,
-
-  [Parameter(Position = 1, ParameterSetName = "remote", mandatory)]
-  [ValidateNotNullOrEmpty()]
-  [string]
-  $sourceFile,
-
-  [Parameter(ParameterSetName = "skip")]
+  # Kept for callers (update.ps1, the generated bootstrap alias): ireru apply is idempotent, so an update is the same apply.
   [switch]
   $update,
 
-  [Parameter(ParameterSetName = "skip")]
   [switch]
   $skip,
 
-  [Parameter(ParameterSetName = "skip")]
   [switch]
   $linux
 )
 
 try {
-. $PSScriptRoot\utils.ps1
-
-$installDeps = $false
-if ($isBootstrappingFromRemote -and -not $update.IsPresent) {
-  $installLocalCopy = PromptBooleanQuestion @"
-
-It seems like you are installing directly from remote,
-would you like to create a local git repository to
-track updates and boostrap new profiles from
-"@ $true
-  if ($installLocalCopy) {
-    Write-Host "`n`tExtracting $($sourceFile) to '$HOME'" -ForegroundColor DarkGray
-    
-    Read-File $sourceFile $HOME
-  }
-}
-
-if ($update.IsPresent) {
-  . $PSScriptRoot\install.ps1 -update
-}
-else {
-  $installDeps = if ($skip.IsPresent) { $false } else { PromptBooleanQuestion "Would you like to install the required dependencies" $true }
-  if ($installDeps) {
-    . $PSScriptRoot\install.ps1
+# ireru installs the catalog and deploys the dotfile trees (shared/home, windows/.files/%VAR%); it asks before applying.
+if (-not $skip.IsPresent) {
+  if (Get-Command uv -ErrorAction SilentlyContinue) {
+    uv run --script (Join-Path $PSScriptRoot '..\..\tools\ireru\run.py') apply
+    if ($LASTEXITCODE) { Write-Warning "ireru apply exited $LASTEXITCODE; continuing with the profile copy" }
+  } else {
+    Write-Warning 'uv not found, skipping ireru apply: run bootstrap/stage0.ps1, then ireru apply. Continuing with the profile copy.'
   }
 }
 
@@ -59,30 +31,21 @@ function script:createDir {
 $script:profileDir = Split-Path -parent $profile
 $script:aliasesDir = Join-Path $profileDir "aliases"
 $script:componentDir = Join-Path $profileDir "components"
-$script:setupDir = Join-Path $profileDir "setup"
-$script:scriptsDir = Join-Path $profileDir "scripts"
 $script:functionsDir = Join-Path $profileDir "functions"
 
 Remove-Item $aliasesDir -Recurse -ErrorAction SilentlyContinue
 Remove-Item $componentDir -Recurse -ErrorAction SilentlyContinue
-Remove-Item $setupDir -Recurse -ErrorAction SilentlyContinue
-Remove-Item $scriptsDir -Recurse -ErrorAction SilentlyContinue
 Remove-Item $functionsDir -Recurse -ErrorAction SilentlyContinue
 
 createDir $profileDir
 createDir $aliasesDir
 createDir $componentDir
-createDir $setupDir
-createDir $scriptsDir
 createDir $functionsDir
 
 Copy-Item -Path $PSScriptRoot/../*.ps1 -Destination $profileDir -Exclude "bootstrap.ps1"
 Copy-Item -Path $PSScriptRoot/../aliases/** -Destination $aliasesDir -Include **
 Copy-Item -Path $PSScriptRoot/../components/** -Recurse -Destination $componentDir -Include **
-Copy-Item -Path $PSScriptRoot/../setup/remote.ps1 -Destination $setupDir -Include **
-Copy-Item -Path $PSScriptRoot/../scripts/utils.ps1 -Destination $scriptsDir -Include **
 Copy-Item -Path $PSScriptRoot/../functions/** -Destination $functionsDir -Include **
-# Copy-Item -Path ./home/** -Destination $home -Include **
 
 ## Setup the custom bootstrap.alias
 $script:bootstrapToPrepend = "`$script:pathToBootstrap = `"$PSCommandPath`"`r`n"
@@ -115,54 +78,6 @@ $script:ohMyPoshPath = Join-Path $componentDir "ohmyposh.ps1"
 ## Setup zoxide
 $script:zoxidePath = Join-Path $aliasesDir "zoxide.ps1"
 zoxide init powershell | Set-Content -Path $script:zoxidePath
-
-################
-# Shared Files
-################
-$script:sharedHome = Join-Path $PSScriptRoot '..\..\shared\home'
-if (Test-Path $sharedHome) {
-  Copy-Item "$sharedHome\*" -Recurse -Destination $HOME -Force -ErrorAction SilentlyContinue
-}
-
-##############
-# Config Files
-##############
-$script:localFiles = '../.files'
-
-Copy-Item $PSScriptRoot/$localFiles/%USERPROFILE%/* -Recurse -Exclude *.md -Destination $HOME -ErrorAction SilentlyContinue
-
-## komorebi generates this using komorebic
-try {
-  # this breaks some of our config, so setup a application.yaml in dotfiles
-  # TODO maybe diff and update as needed? ignoring our lines?
-  # komorebic fetch-app-specific-configuration | Out-Null
-
-  $__komorebic_config_path = Join-Path $HOME ".config/komorebi/komorebi.json"
-  $__komorebic_app_config_path = Join-Path $HOME ".config/komorebi/applications.yaml"
-
-  $komorebicVer = [semver](komorebic --version | Select-String -Pattern '\d+\.\d+\.\d+').Matches[0].Value
-  if ($komorebicVer -ge [semver]"0.1.30") {
-    $__komorebic_app_config_path = Join-Path $HOME ".config/komorebi/applications.json"
-  }
-
-  $jsonContent = Get-Content -Path $__komorebic_config_path | Out-String
-
-  $jsonObject = ConvertFrom-Json $jsonContent
-
-  $jsonObject | Add-Member -NotePropertyName "app_specific_configuration_path" -NotePropertyValue $__komorebic_app_config_path
-
-  $newJsonContent = ConvertTo-Json $jsonObject -Depth 10
-
-  Set-Content -Path $__komorebic_config_path -Value $newJsonContent
-} catch {
-  Write-Error $_
-}
-
-#############
-# Other Files
-#############
-Copy-Item $PSScriptRoot/$localFiles/%LOCALAPPDATA%/* -Recurse -Exclude *.md -Destination $Env:LOCALAPPDATA -ErrorAction SilentlyContinue
-Copy-Item $PSScriptRoot/$localFiles/%APPDATA%/* -Recurse -Exclude *.md -Destination $Env:APPDATA -ErrorAction SilentlyContinue
 
 #####
 # WSL

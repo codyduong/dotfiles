@@ -1,0 +1,17 @@
+# Hand-kept. In `base`.
+# Windows roots replace the old bootstrap.ps1 copy step. Each windows/.files/%VAR% tree is copied to that folder, `*.md`
+# excluded. windows/.files/%SystemRoot% is not a root: its Scheduled Task XMLs are registered by script items.
+description = "Dotfile trees from this repo. A list is an overlay: later roots win (platform over shared)."
+
+[dotfiles]
+windows = [
+  "dotfiles:shared/home",
+  { use = "dotfiles:windows/.files/%USERPROFILE%", exclude = ["*.md"] },
+  { use = "dotfiles:windows/.files/%LOCALAPPDATA%", target = "~/AppData/Local", exclude = ["*.md"] },
+  { use = "dotfiles:windows/.files/%APPDATA%", target = "~/AppData/Roaming", exclude = ["*.md"] },
+]
+debian = ["dotfiles:shared/home", "dotfiles:linux/home"]
+fedora = ["dotfiles:shared/home", "dotfiles:linux/home"]
+arch = ["dotfiles:shared/home", "dotfiles:linux/home"]
+macos = ["dotfiles:shared/home"]
+termux = ["dotfiles:shared/home", "dotfiles:termux/home"]

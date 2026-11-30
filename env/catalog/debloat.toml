@@ -1,0 +1,5 @@
+description = "Strip inbox and consumer AppX apps, current user and provisioned"
+
+[debloat-appx]
+note = "37 AppX patterns in scripts/debloat-appx/patterns.txt; elevates itself (one UAC prompt); not undoable"
+windows = "script:debloat-appx"

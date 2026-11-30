@@ -1,0 +1,9 @@
+description = "Optional Windows features and system components"
+
+[wsl-platform]
+note = "may need a reboot"
+windows = "winget:Microsoft.WSL"
+
+[wsl]
+note = "wsl --install -d <distro>; may need a reboot"
+windows = "script:wsl"

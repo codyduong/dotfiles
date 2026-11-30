@@ -1,0 +1,32 @@
+description = "Cloud and infrastructure CLIs"
+
+[aws-cli]
+note = "conda candidate, unverified at runtime"
+windows = "winget:Amazon.AWSCLI"
+
+[cloudflared]
+any = "mise:aqua:cloudflare/cloudflared"
+
+[gcloud]
+note = "weak lock: vfox plugin records URLs only; disable `gcloud components update`"
+windows = "mise:gcloud"
+
+[helm]
+any = "mise:helm"
+
+[k3d]
+any = "mise:k3d"
+
+[kubectl]
+any = "mise:kubectl"
+
+[pulumi]
+any = "mise:pulumi"
+note = "fixes the wrong winget id \"pulumi\" in install.ps1; the winget Pulumi.Pulumi copy is not cataloged"
+
+[session-manager-plugin]
+note = "the zip nests package.zip holding bin/session-manager-plugin.exe: needs a postinstall unzip"
+windows = { use = "mise:http:session-manager-plugin", version = "1.2.896.0", url = "https://s3.amazonaws.com/session-manager-downloads/plugin/{{ version }}/windows/SessionManagerPlugin.zip" }
+
+[tilt]
+any = "mise:tilt"

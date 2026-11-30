@@ -21,6 +21,11 @@ How I want you to operate across projects (project configs refine these):
   hallucinated or stale APIs — verify before asserting.
 - **Prefer the idiomatic path.** Reach for the library/standard/deterministic tool before
   writing bespoke "magical" code; justify any custom abstraction.
+- **One language per script.** Write each script entirely in one language. Don't embed a
+  program in another language inside it: no multi-line awk/sed programs, `python -c` blocks,
+  or heredocs fed to another interpreter from a shell script. A one-line filter is fine. When
+  a shell script outgrows plain shell, write the whole thing in Python, Ruby or JS instead.
+  The same goes for ad-hoc commands.
 - **Earn methodology/tooling claims with evidence.** Peer-reviewed > preprint > practitioner
   folklore; show the skeptic's column; distinguish a real problem from one a shiny tool
   merely claims to solve.
@@ -36,18 +41,58 @@ How I want you to operate across projects (project configs refine these):
   lower-tier (non-frontier) agents (e.g. Opus/Sonnet `@high`) rather than one frontier seat.
 - **Manage context deliberately.** Write a handoff and reset before context bloats; load
   only what the task needs.
+- **No decision logs.** Don't keep a decision log (e.g. a show-me-your-work TSV), even when
+  a skill asks for one. Rationale goes in commit messages, PR bodies and issues; a long run
+  gets a handoff note describing where things stand.
 - **Handle secrets safely.** Never echo credentials or sensitive contents into the transcript.
+- **End every turn with a status footer.** I run several sessions at once and switch between
+  them without scrolling back. Whenever you stop and hand control back, end with exactly
+  these three one-line fields:
+  - **My next action:** what I must do now: answer a question, approve, run a command, or
+    nothing (waiting on subagents or background work, and which ones).
+  - **What is happening/happened:** the current state in one line.
+  - **What is next (goal):** the next step and the outcome it serves.
+- **Define what you reference where you reference it.** Never use a label, ID or shorthand
+  (e.g. a finding code like "M1") unless it is defined in the same paragraph or the one
+  right before it. I will not scroll up to decode it.
+- **Pitch for CTO-level sign-off.** I approve in broad strokes. When a decision needs more
+  than a few lines to describe or ratify, write it up as an artifact I can approve instead of
+  explaining it in chat. A broad doc is enough to sign off on trivial items. Keep separate
+  design and architecture docs for the parts I want to inspect or that concern me.
+
+## Orchestration
+
+- **Quote approved designs verbatim.** Before dispatching an agent, re-read the approved
+  ADR/spec and quote its locked decisions word for word in the brief. Never paraphrase an
+  approved design; a paraphrase can add choices I never made.
+- **Security and secret scans are deterministic.** Use the repo's scanners (gitleaks etc.).
+  Never brief agents to do secret or security scans: they cost compute and only look like a
+  pass. If a content rule isn't covered, encode it as a deterministic rule.
+- **One worktree per agent.** Open PRs from a clean worktree, never one a parallel agent is using.
 
 ## Git Commits
 
-Do not include a Co-Authored-By trailer in commit messages. The engineer directing AI
-takes full ownership of commits — attribution is to the git user, not the AI.
+Do not include an AI attribution trailer (Co-Authored-By or similar) in commit messages
+unless the project's AGENTS.md specifies one; then follow that project rule exactly.
+Otherwise the engineer directing AI takes full ownership of commits — attribution is to
+the git user, not the AI.
 
 Never rebase without preserving the original author dates. Always pass
 `--committer-date-is-author-date` (plain rebase keeps the author date but resets the
 committer date to "now"; this flag keeps the committer date aligned to the original
 author date). Note this does **not** rescue squashes — collapsing commits discards the
 squashed-away commits' dates entirely, so avoid squashing history where timestamps matter.
+
+## Pull requests and commands
+
+- **PR titles:** Conventional Commits. The squash subject plus " (#N)" must fit in 72
+  characters: 66 for a 2-digit PR number, 65 from #100. Put the detail in the body.
+- Write PR bodies to a temp file and pass `--body-file`.
+- **Commands you hand me to run:** one short command per block. Long chained lines wrap in my
+  terminal and break.
+- **Tests that create temp git repos** must strip every inherited `GIT_*` variable and isolate
+  global/system config (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`). Git hooks export `GIT_DIR`,
+  so an unscrubbed test run from a hook writes into the real repo.
 
 ## Dotfiles
 

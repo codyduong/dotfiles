@@ -1,0 +1,16 @@
+description = "Chat, mail and meetings"
+
+[discord]
+windows = { use = "winget:Discord.Discord", lock = "ignore" }
+
+[outlook]
+windows = { use = "winget:Microsoft.Outlook", lock = "ignore" }
+
+[slack]
+windows = { use = "winget:SlackTechnologies.Slack", lock = "ignore" }
+
+[teams]
+windows = { use = "winget:Microsoft.Teams", lock = "ignore" }
+
+[zoom]
+windows = "winget:Zoom.Zoom"

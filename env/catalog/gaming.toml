@@ -1,0 +1,35 @@
+description = "Games and launchers"
+
+[curseforge]
+windows = { use = "winget:Overwolf.CurseForge", lock = "ignore" }
+
+[ea-app]
+windows = { use = "winget:ElectronicArts.EADesktop", lock = "ignore" }
+
+[epic-online-services]
+windows = { use = "winget:EpicGames.EpicOnlineServices", lock = "ignore" }
+
+[league-pbe]
+windows = { use = "winget:RiotGames.LeagueOfLegends.PBE", lock = "ignore" }
+
+[osu]
+windows = { use = "winget:ppy.osu", lock = "ignore" }
+
+[prismlauncher]
+note = "shortest match is the plain zip (data in %APPDATA%); disable the in-app updater"
+windows = { use = "mise:github:PrismLauncher/PrismLauncher", asset_pattern = "PrismLauncher-Windows-MSVC-*.zip" }
+
+[roblox]
+windows = { use = "winget:Roblox.Roblox", lock = "ignore" }
+
+[steam]
+windows = { use = "winget:Valve.Steam", lock = "ignore" }
+
+[steamcmd]
+windows = { use = "winget:Valve.SteamCMD", lock = "ignore" }
+
+[ubisoft-connect]
+windows = { use = "winget:Ubisoft.Connect", lock = "ignore" }
+
+[zwift]
+windows = { use = "winget:Zwift.Zwift", lock = "ignore" }

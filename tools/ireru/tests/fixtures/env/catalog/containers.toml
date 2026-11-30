@@ -1,0 +1,7 @@
+description = "Containers"
+
+[docker-desktop]
+windows = { use = "winget:Docker.DockerDesktop", lock = "ignore" }   # WSL2 backend + service; self-updating
+
+[docker-cli]
+any = "mise:docker-cli"

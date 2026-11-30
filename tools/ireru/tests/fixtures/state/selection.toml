@@ -1,0 +1,4 @@
+# ~/.config/ireru/selection.toml (machine-local, untracked). Written by `ireru init`, `ireru use`, `ireru skip`.
+presets = ["workstation"]
+add = ["group:3d-printing", "lazygit"]
+skip = ["zig", "chrome"]

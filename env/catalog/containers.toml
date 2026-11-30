@@ -1,0 +1,7 @@
+description = "Docker and friends"
+
+[docker-cli]
+any = "mise:docker-cli"
+
+[docker-desktop]
+windows = { use = "winget:Docker.DockerDesktop", lock = "ignore" }

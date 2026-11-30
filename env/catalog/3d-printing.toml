@@ -1,0 +1,11 @@
+description = "Slicers and printer tools"
+
+[crealityprint]
+windows = "winget:Creality.CrealityPrint"
+
+[cura]
+windows = "winget:Ultimaker.Cura"
+
+[orcaslicer]
+note = "WebView2 and VC++ redist stay host-side"
+windows = { use = "mise:github:OrcaSlicer/OrcaSlicer", asset_pattern = "OrcaSlicer_Windows_V*_x64_portable.zip" }

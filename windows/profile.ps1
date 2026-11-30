@@ -1,11 +1,10 @@
-# version 1.14.2
+# version 2.0.0
 
 Push-Location (Split-Path -parent "$profile")
 "functions",
 "exports",
 "components",
-"aliases",
-"scripts"
+"aliases"
 | Where-Object { Test-Path "$_.ps1" } | ForEach-Object -process {
   $debug = if ($_ -eq "components" ) {
     "-debug"

@@ -1,0 +1,12 @@
+description = "Editors"
+
+[neovim]
+windows = "mise:aqua:neovim/neovim"   # explicit aqua spec: the registry short name tries vfox first (no checksum lock)
+macos = "brew:neovim"
+debian = "apt:neovim"
+fedora = "dnf:neovim"
+arch = "pacman:neovim"
+termux = "pkg:neovim"
+
+[vscode]
+windows = { use = "winget:Microsoft.VisualStudioCode", lock = "ignore" }   # user-scope installer with its own updater

@@ -1,0 +1,20 @@
+[project]
+name = "tool"                       # placeholder for <tool>
+version = "0.0.0"
+requires-python = ">=3.11"          # tomllib, StrEnum, typing.assert_never. Termux's python is 3.14 (termux-packages build.sh).
+dependencies = []                   # none, deliberately: nothing to build on Termux, nothing to fetch from PyPI at run time
+
+[dependency-groups]
+dev = ["mypy", "pytest"]            # CI and dev machines only; versions are pinned by uv.lock, which is committed
+
+[tool.mypy]
+python_version = "3.11"
+strict = true                       # the list `--strict` enables may grow between mypy releases: uv.lock pins mypy
+warn_unreachable = true             # NOT part of --strict [mypy docs, command_line.rst]
+enable_error_code = ["redundant-expr", "truthy-bool", "ignore-without-code", "possibly-undefined", "explicit-override"]
+files = ["src", "tests", "run.py"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

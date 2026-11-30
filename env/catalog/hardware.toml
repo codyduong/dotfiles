@@ -1,0 +1,13 @@
+description = "Peripheral and device utilities (keyboards, mice, controllers)"
+
+[logi-options-plus]
+windows = { use = "winget:Logitech.OptionsPlus", lock = "ignore" }
+
+[tourbox]
+windows = { use = "winget:TourBox.TourBoxConsole", lock = "ignore" }
+
+[via]
+windows = "winget:Olivia.VIA"
+
+[vial]
+windows = { use = "mise:github:vial-kb/vial-gui", asset_pattern = "Vial-*-portable.zip", bin_path = "Vial" }

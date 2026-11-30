@@ -1,0 +1,3 @@
+# Byte-compared by the golden tests and written with LF by the tool: never converted on checkout.
+tests/fixtures/** text eol=lf
+design/r2-synthesis/sample/env/host.lock text eol=lf

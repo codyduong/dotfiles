@@ -1,0 +1,29 @@
+# A preset is a named list of groups. `extends` unions another preset's groups in (cycles are an error).
+# Presets are only DEFAULTS: the machine's selection can add and skip on top.
+
+[preset.base]
+description = "Every machine, headless or not"
+groups = ["dotfiles", "core", "shell", "cli"]
+
+[preset.dev]
+description = "Dev tooling; enough to ssh in and work"
+extends = ["base"]
+groups = ["dev", "cloud", "editors", "containers"]
+
+[preset.server]
+description = "Dev tooling, no desktop apps, no games"
+extends = ["dev"]
+groups = ["windows-features"]
+
+[preset.workstation]
+description = "Daily-driver desktop"
+extends = ["dev"]
+groups = ["desktop", "browsers", "comms", "windows-features"]
+
+[preset.personal]
+description = "Home machine: workstation plus games, creative apps and device utilities"
+extends = ["workstation"]
+groups = ["gaming", "creative", "hardware"]
+# 3d-printing is deliberately NOT here: it is an add-on (`ireru use group:3d-printing`).
+# debloat is opt-in per machine too (`ireru use group:debloat`): an AppX removal cannot be undone, and the
+# list removes the Windows 11 Media Player and the Xbox app and Game Bar, which a gaming machine may want.

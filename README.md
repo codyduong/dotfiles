@@ -21,23 +21,26 @@ dotfiles/linux/bootstrap.sh
 
 ## Windows
 
-### Pre-reqs
-* [Powershell 7.2^](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell)
-  ```powershell
-  # in terminal/cmd
-  winget install --id Microsoft.Powershell --source winget
-  winget install --id Microsoft.Powershell.Preview --source winget
-  ```
+### Set up a new machine
+Run these in Windows PowerShell. stage0 needs only PowerShell 5.1 and winget.
+```powershell
+irm https://raw.githubusercontent.com/codyduong/dotfiles/main/bootstrap/stage0.ps1 -OutFile $env:TEMP\s0.ps1
+```
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\s0.ps1
+```
+stage0 installs Git, clones this repo to `~\dotfiles`, installs the pinned mise, and then runs `ireru init` and
+`ireru apply`. The apply installs PowerShell 7 and deploys the dotfiles. To install the PowerShell profile, open
+PowerShell 7 and run:
+```powershell
+~\dotfiles\windows\scripts\bootstrap.ps1 -skip
+```
 
-### Bootstrap Profile
-**without git**
-```powershell
-iex ((new-object net.webclient).DownloadString('https://raw.githubusercontent.com/codyduong/dotfiles/main/windows/setup/remote.ps1'))
-```
-**with git**
-```powershell
-iex ((new-object net.webclient).DownloadString('https://raw.githubusercontent.com/codyduong/dotfiles/main/windows/setup/git.ps1'))
-```
+### Day to day
+stage0 puts the `ireru` command in `~\.local\bin`. `ireru apply` installs this machine's software and deploys the
+dotfiles; `ireru status` shows what differs. Commands and how to add software: [tools/ireru/README.md](tools/ireru/README.md).
+
+The profile's `bootstrap` command runs `ireru apply`, then refreshes the PowerShell profile.
 
 ### Features
 TO-DO

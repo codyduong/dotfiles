@@ -1,0 +1,29 @@
+description = "Languages and build tooling"
+
+[node]
+any = "mise:node"
+termux = "pkg:nodejs-lts"
+
+[go]
+any = "mise:go"
+termux = "pkg:golang"
+
+[rust]
+any = "mise:rust"                   # lock records the version only (rustup downloads are not checksum-locked)
+
+[dotnet-sdk]
+windows = { use = "mise:dotnet", version = ["8", "9"] }   # replaces Microsoft.DotNet.SDK.8 and .9; weak lock
+
+[vs-buildtools]
+windows = "winget:Microsoft.VisualStudio.2022.BuildTools"   # vs_BuildTools.exe + COM registration
+
+[wireshark]
+windows = "winget:WiresharkFoundation.Wireshark"            # bundles the Npcap driver
+
+[postgresql]
+windows = "winget:PostgreSQL.PostgreSQL.17"                 # registers a Windows service
+debian = "apt:postgresql"
+
+[zig]
+any = "mise:zig"
+termux = false

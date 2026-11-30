@@ -1,0 +1,20 @@
+description = "Daily-driver desktop apps"
+
+[komorebi]
+windows = "mise:aqua:LGUG2Z/komorebi"
+
+[autohotkey]
+windows = { use = "mise:github:AutoHotkey/AutoHotkey", asset_pattern = "AutoHotkey_*.zip" }   # not *_setup.exe
+
+[powertoys]
+windows = "winget:Microsoft.PowerToys"
+
+[sumatrapdf]
+windows = { use = "mise:http:sumatrapdf", version = "3.6.1", url = "https://www.sumatrapdfreader.org/dl/rel/{{ version }}/SumatraPDF-{{ version }}-64.zip" }
+
+[onedrive]
+windows = { use = "winget:Microsoft.OneDrive", lock = "ignore" }
+
+[chrome]
+windows = { use = "winget:Google.Chrome", lock = "ignore" }   # Google Update owns the version
+macos = { use = "brew-cask:google-chrome", lock = "ignore" }

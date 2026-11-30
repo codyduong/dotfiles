@@ -1,0 +1,13 @@
+description = "Editors and IDEs"
+
+[neovim]
+any = "mise:aqua:neovim/neovim"
+note = "explicit aqua: the registry short name tries vfox first"
+termux = "pkg:neovim"
+
+[vim]
+note = "loses the Edit with Vim menu entry"
+windows = { use = "mise:github:vim/vim-win32-installer", asset_pattern = "gvim_*_x64.zip" }
+
+[vscode]
+windows = { use = "winget:Microsoft.VisualStudioCode", lock = "ignore" }

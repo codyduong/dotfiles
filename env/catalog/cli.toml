@@ -1,0 +1,68 @@
+description = "Command-line tools"
+
+[7zip]
+note = "stays on winget for Explorer shell integration"
+windows = "winget:7zip.7zip"
+
+[age]
+any = "mise:age"
+
+[bat]
+any = "mise:bat"
+termux = "pkg:bat"
+
+[delta]
+any = "mise:delta"
+termux = "pkg:git-delta"
+
+[fastfetch]
+windows = "mise:fastfetch"
+
+[fd]
+any = "mise:fd"
+termux = "pkg:fd"
+
+[ffmpeg]
+note = "the repo mixes dated git builds with tags: keep a version"
+windows = { use = "mise:github:GyanD/codexffmpeg", asset_pattern = "ffmpeg-*-full_build.zip", version = "9.1" }
+
+[fzf]
+any = "mise:fzf"
+termux = "pkg:fzf"
+
+[gh]
+any = "mise:gh"
+termux = "pkg:gh"
+
+[gnupg]
+debian = "apt:gpg"
+windows = "winget:GnuPG.GnuPG"
+
+[imagemagick]
+note = "portable Q16-HDRI build, not winget's dll installer"
+windows = "mise:aqua:ImageMagick/ImageMagick"
+
+[jq]
+any = "mise:jq"
+termux = "pkg:jq"
+
+[less]
+debian = "apt:less"
+termux = "pkg:less"
+windows = "mise:github:jftuga/less-Windows"
+
+[ripgrep]
+any = "mise:ripgrep"
+termux = "pkg:ripgrep"
+
+[uv]
+any = "mise:uv"
+note = "uv owns Python (approved); python itself is the uv-python-default script step, never a mise entry"
+termux = "pkg:uv"
+
+[yazi]
+any = "mise:yazi"
+
+[zoxide]
+any = "mise:zoxide"
+termux = "pkg:zoxide"

@@ -1,0 +1,9 @@
+# Hand-kept. The Scheduled Task XMLs under windows/.files/%SystemRoot%/System32/Tasks are not dotfiles: Task Scheduler
+# owns that directory, and bootstrap.ps1 never copied it. Each task is a script item that registers its XML (elevated).
+# An add-on, in no preset: a logon task that starts the tiling setup is a per-machine choice.
+
+description = "Logon tasks from windows/.files/%SystemRoot%/System32/Tasks (elevates)"
+
+[komorebi-task]
+note = 'runs `i3 start` from the profile aliases in C:\Program Files\PowerShell\7\pwsh.exe (the powershell item)'
+windows = "script:komorebi-task"
