@@ -36,6 +36,9 @@ How I want you to operate across projects (project configs refine these):
   lower-tier (non-frontier) agents (e.g. Opus/Sonnet `@high`) rather than one frontier seat.
 - **Manage context deliberately.** Write a handoff and reset before context bloats; load
   only what the task needs.
+- **No decision logs.** Don't keep a decision log (e.g. a show-me-your-work TSV), even when
+  a skill asks for one. Rationale goes in commit messages, PR bodies and issues; a long run
+  gets a handoff note describing where things stand.
 - **Handle secrets safely.** Never echo credentials or sensitive contents into the transcript.
 - **End every turn with a status footer.** I run several sessions at once and switch between
   them without scrolling back. Whenever you stop and hand control back, end with exactly
