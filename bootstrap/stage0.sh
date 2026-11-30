@@ -1,5 +1,6 @@
 #!/bin/sh
-# stage0 for Debian/Ubuntu, Fedora, Arch, macOS and Termux. POSIX sh. Sketch: not run.
+# stage0 for Debian/Ubuntu, Fedora, Arch, macOS and Termux. POSIX sh.
+# Not yet run end to end on a fresh machine (parse-checked only).
 #   curl -fsSL https://raw.githubusercontent.com/codyduong/dotfiles/main/bootstrap/stage0.sh | sh
 # Job: git, a pinned mise and a pinned uv, then hand over to ireru (Python, run by uv). One case arm per OS; that is the
 # only per-OS code the whole system has outside the catalog.

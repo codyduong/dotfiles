@@ -1,6 +1,7 @@
 #requires -Version 5.1
 <#
-  stage0 for Windows 11. Runs on a fresh machine with only Windows PowerShell 5.1 + winget (App Installer). Sketch: not run.
+  stage0 for Windows 11. Runs on a fresh machine with only Windows PowerShell 5.1 + winget (App Installer).
+  Not yet run end to end on a fresh machine (parse-checked only).
   Job: get git, a pinned mise and a pinned uv onto the machine, then hand over to ireru (Python, run by uv).
   It does not know a package list, a catalog, or a selection.
 
