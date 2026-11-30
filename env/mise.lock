@@ -692,18 +692,18 @@ url = "https://github.com/jftuga/less-Windows/releases/download/less-v710/less-x
 url_api = "https://api.github.com/repos/jftuga/less-Windows/releases/assets/574264875"
 
 [[tools."github:msys2/msys2-installer"]]
-version = "nightly-x86_64"
+version = "2026-11-20"
 backend = "github:msys2/msys2-installer"
-specifiers = ["latest"]
+specifiers = ["2026-11-20"]
 
 [tools."github:msys2/msys2-installer".options]
 asset_pattern = "msys2-base-x86_64-*.tar.xz"
 
 [tools."github:msys2/msys2-installer"."platforms.windows-x64"]
-checksum = "sha256:b659ef5cd2d7fef3d9400329700dce5c3ac7c17e7e1c47f91bbc731e5a7daa5d"
+checksum = "sha256:bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a"
 checksum_source = "mise-versions"
-url = "https://github.com/msys2/msys2-installer/releases/download/nightly-x86_64/msys2-base-x86_64-latest.tar.xz"
-url_api = "https://api.github.com/repos/msys2/msys2-installer/releases/assets/808225937"
+url = "https://github.com/msys2/msys2-installer/releases/download/2026-11-20/msys2-base-x86_64-20261120.tar.xz"
+url_api = "https://api.github.com/repos/msys2/msys2-installer/releases/assets/773338595"
 
 [[tools."github:oasdiff/oasdiff"]]
 version = "1.37.0"

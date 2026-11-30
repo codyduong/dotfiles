@@ -86,8 +86,8 @@ note = "pacman targets from mingw.sh; reproducible only to \"current repo\""
 windows = "script:msys2"
 
 [msys2-base]
-note = "base for the msys2 script step; replaces the GitHub release installer in install.ps1; seed only; the msys2 script expects C:\\msys64"
-windows = { use = "mise:github:msys2/msys2-installer", asset_pattern = "msys2-base-x86_64-*.tar.xz" }
+note = "base for the msys2 script step; replaces the GitHub release installer in install.ps1; seed only; the msys2 script expects C:\\msys64. A dated release: `nightly-x86_64` re-uploads its archive, so its locked checksum breaks"
+windows = { use = "mise:github:msys2/msys2-installer", asset_pattern = "msys2-base-x86_64-*.tar.xz", version = "2026-11-20" }
 
 [node]
 any = { use = "mise:node", version = "24" }
