@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/LGUG2Z/komorebi/master/schema.json",
+  "app_specific_configuration_path": "$Env:USERPROFILE/.config/komorebi/applications.json",
   "default_workspace_padding": 0,
   "default_container_padding": 0,
   "focus_follows_mouse": "Komorebi", // masir has trouble on floating win
