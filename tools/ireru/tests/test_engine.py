@@ -24,7 +24,7 @@ from ireru.compile import FRAGMENT, NativeReq
 from ireru.kinds import Kind
 from ireru.locks import Pinned
 from ireru.model import LockMode
-from ireru.mise import Mise, Ran, run_process
+from ireru.mise import Mise, Output, Ran, run_process
 from ireru.native import NativeManager, Outcome
 from ireru.select import offer
 
@@ -38,7 +38,8 @@ def _numbers(version: str) -> tuple[int, ...]:
 class FakeMise:
     """The mise CLI as the spikes saw it: reads the fragment in the config dir it is pointed at; winget stops its batch
     at the first version it cannot find (S8); `install` needs `--locked` and a lock beside the fragment (S3); a config
-    whose `min_version.hard` is above the running mise is refused, as mise 2026.11.14 does."""
+    whose `min_version.hard` is above the running mise is refused, as mise 2026.11.14 does. Only a call whose output
+ireru reads gets a pipe: the rest run on the terminal, where mise draws its progress."""
 
     def __init__(self) -> None:
         self.version = "2026.11.12"
@@ -51,7 +52,7 @@ class FakeMise:
         self.calls: list[str] = []
         self.error_lines = 1  # how many times mise's stderr names the package that failed
 
-    def __call__(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture: bool) -> Ran:
+    def __call__(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str], output: Output) -> Ran:
         args = list(argv[1:])
         config = Path(env["MISE_CONFIG_DIR"])
         fragment = tomllib.loads((config / FRAGMENT).read_text(encoding="utf-8")) if (config / FRAGMENT).exists() else {}
@@ -62,22 +63,26 @@ class FakeMise:
             return Ran(1, "", f"mise ERROR mise version {floor} is required, but you are using {self.version}\n")
         match args:
             case ["exec", "--", "pwsh", "-NoProfile", "-NonInteractive", "-File", script]:
-                assert env["MISE_EXEC_AUTO_INSTALL"] == "0" and env["MISE_LOCKED"] == "1"
+                assert env["MISE_EXEC_AUTO_INSTALL"] == "0" and env["MISE_LOCKED"] == "1" and output is Output.LIVE
                 name = f"{Path(script).parent.name}/{Path(script).stem}"
                 self.calls.append(f"exec {name}")
                 codes = self.scripts.get(name, [0])
                 return Ran(codes.pop(0) if len(codes) > 1 else codes[0], "", "")
             case ["--version"]:
+                assert output is Output.PARSED
                 return Ran(0, f"{self.version} windows-x64 (2026-11-24)\n", "")
             case ["bootstrap", "packages", "status", "--json"]:
+                assert output is Output.PARSED
                 rows = [self._row(pkg.partition(":")[2], want) for pkg, want in packages.items()]
                 return Ran(0, json.dumps({"winget": {"available": True, "packages": rows}} if rows else {}), "")
         self.calls.append(" ".join(args))
         match args:
             case ["self-update", version, "--yes"]:
+                assert output is Output.LIVE
                 self.version = version
                 return Ran(0, "", "")
             case ["bootstrap", "packages", "apply", "--yes", *dry]:
+                assert output is Output.TEED  # mise names a failed package only on stderr (S8)
                 for key, want in packages.items():
                     pkg = key.partition(":")[2]
                     have = self.winget.get(pkg)
@@ -91,19 +96,21 @@ class FakeMise:
                     self.winget[pkg] = version
                 return Ran(0, "", "")
             case ["bootstrap", "packages", "upgrade", "--yes", *rest]:
+                assert output is Output.LIVE
                 for key in [k for k in rest if k != "--dry-run"] or list(packages):
                     pkg = key.partition(":")[2]
                     if "--dry-run" not in rest and pkg in self.winget:
                         self.winget[pkg] = self.offered[pkg][-1]
                 return Ran(0, "", "")
             case ["install", "--locked", *dry]:
-                assert env["MISE_LOCKED"] == "1"
+                assert env["MISE_LOCKED"] == "1" and output is Output.LIVE
                 if not (config / "mise.lock").exists():
                     return Ran(1, "", "mise ERROR No lockfile URL found (--locked mode)\n")
                 if not dry:
                     self.tools |= set(tools)
                 return Ran(0, "", "")
             case ["ls", "--global", "--json", *missing]:
+                assert output is Output.PARSED
                 listed = {key: (str(config / FRAGMENT), key in self.tools) for key in tools}
                 listed |= {key: (str(config / "config.toml"), True) for key in self.by_hand}
                 listing = {
@@ -113,9 +120,10 @@ class FakeMise:
                 }
                 return Ran(0, json.dumps(listing), "")
             case ["lock", "--check"]:
+                assert output is Output.LIVE
                 return Ran(0, "", "")
             case ["lock", "--platform", _, "--json", *rest]:
-                assert env["MISE_TRUSTED_CONFIG_PATHS"] == str(cwd)
+                assert env["MISE_TRUSTED_CONFIG_PATHS"] == str(cwd) and output is Output.PARSED
                 return self._lock(cwd, rest)
         raise AssertionError(f"unexpected mise call: {args}")
 
@@ -249,9 +257,9 @@ WITHHELD = (
 
 
 APPLIED = (
-    "host packages: mise bootstrap packages apply\n"
+    "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
     "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-    "host packages: mise bootstrap packages apply\n"
+    "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
     "native: psgallery:posh-git 1.1.0: installed\n"
     "tools: mise install --locked\n"
     "script mise-shims-path: satisfied\n"
@@ -307,9 +315,9 @@ def test_a_package_winget_lists_with_no_version_is_adopted_and_never_recorded(
     code, out, err = run_apply(machine, capsys)
     assert out == PLAN.format(suffix=":") + (
         "host packages: winget:7zip.7zip is installed, but its manager reports no version: adopted; env/host.lock records none\n"
-        "host packages: mise bootstrap packages apply\n"
+        "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply\n"
+        "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
         "native: psgallery:posh-git 1.1.0: installed\n"
         "tools: mise install --locked\n"
         "script mise-shims-path: satisfied\n"
@@ -338,9 +346,9 @@ def test_after_apply_status_agrees_and_a_rerun_changes_nothing(machine: Machine,
     code, out, err = run_apply(machine, capsys)
     assert (code, err) == (Exit.OK, WITHHELD)
     assert out == PLAN.replace("2 pinned", "1 pinned").format(suffix=":") + (
-        "host packages: mise bootstrap packages apply\n"
+        "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply\n"
+        "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
         "tools: mise install --locked\n"
         "script mise-shims-path: satisfied\n"
         "script meslo-font: satisfied\n"
@@ -381,9 +389,9 @@ def test_a_pin_that_fails_for_another_reason_is_an_error_not_a_gone_version(
     assert err == WITHHELD + "error: host packages: winget:Microsoft.PowerShell did not install: winget exit code 0x80070643\n"
     assert out.startswith(
         PLAN.format(suffix=":")
-        + "host packages: mise bootstrap packages apply\n"
+        + "host packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n"
         "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
-        "host packages: mise bootstrap packages apply\n"
+        "host packages: mise bootstrap packages apply: checking 4 with winget, one at a time (this takes a while)\n"
         "native: psgallery:posh-git 1.1.0: installed\n"
     )
     assert "Microsoft.PowerShell" not in machine.mise.winget
@@ -413,7 +421,7 @@ def test_apply_reports_a_dotfile_it_could_not_place(machine: Machine, capsys: py
 def test_dry_run_writes_nothing_and_says_what_would_happen(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     code, out, err = run_apply(machine, capsys, dry_run=True)
     assert out == PLAN.format(suffix=", dry run:") + (
-        "host packages: mise bootstrap packages apply --dry-run\n"
+        "host packages: mise bootstrap packages apply --dry-run: checking 5 with winget, one at a time (this takes a while)\n"
         "native: would install psgallery:posh-git (1.1.0)\n"
         "tools: mise install --locked --dry-run\n"
         "script mise-shims-path: satisfied\n"
@@ -478,7 +486,7 @@ def test_off_a_terminal_apply_neither_asks_nor_offers(machine: Machine, capsys: 
 def test_a_mise_off_the_pin_self_updates_before_any_other_change(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     machine.mise.version = "2026.11.10"
     _, out, _ = run_apply(machine, capsys)
-    assert out.startswith(PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nhost packages: mise bootstrap packages apply\n")
+    assert out.startswith(PLAN.format(suffix=":") + "mise: self-update 2026.11.10 -> 2026.11.12\nhost packages: mise bootstrap packages apply: checking 5 with winget, one at a time (this takes a while)\n")
     assert machine.mise.calls[0] == "self-update 2026.11.12 --yes"
 
 
@@ -580,16 +588,23 @@ def test_upgrade_names_a_release_bound_package_to_mise_without_its_release(
 
 def test_run_process_echoes_stderr_and_keeps_it(capfd: pytest.CaptureFixture[str]) -> None:
     script = "import sys; sys.stdout.buffer.write(b'out\\n'); print('mise ERROR winget install X failed with', file=sys.stderr); sys.exit(1)"
-    ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), False)
+    ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), Output.TEED)
     assert (ran.code, ran.out, ran.err) == (1, "", "mise ERROR winget install X failed with\n")
     assert capfd.readouterr() == ("out\n", "mise ERROR winget install X failed with\n")
 
 
 def test_run_process_captures_a_large_stdout_while_echoing_stderr(capfd: pytest.CaptureFixture[str]) -> None:
     script = "import sys; sys.stdout.write('x' * 200000); print('progress', file=sys.stderr)"
-    ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), True)
+    ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), Output.PARSED)
     assert (ran.code, len(ran.out), ran.err) == (0, 200000, "progress\n")
     assert capfd.readouterr() == ("", "progress\n")
+
+
+def test_run_process_live_hands_the_child_ireru_s_own_streams(capfd: pytest.CaptureFixture[str]) -> None:
+    script = "import sys; sys.stdout.buffer.write(b'out\\n'); sys.stderr.buffer.write(b'progress\\n'); sys.exit(3)"
+    ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), Output.LIVE)
+    assert ran == Ran(3, "", "")
+    assert capfd.readouterr() == ("out\n", "progress\n")
 
 
 def test_the_cli_names_the_missing_mise(machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:

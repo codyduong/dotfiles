@@ -17,6 +17,7 @@ import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Any, Literal
 
@@ -35,21 +36,31 @@ class MiseError(Exception):
 @dataclass(frozen=True, slots=True)
 class Ran:
     code: int
-    out: str  # stdout when captured, else ""
-    err: str  # stderr: always captured, and echoed as it arrives
+    out: str  # stdout when PARSED, else ""
+    err: str  # stderr when PARSED or TEED, else ""
 
 
-# argv, cwd, env, capture stdout. The one seam to the process: tests replace it with a fake mise.
-Runner = Callable[[Sequence[str], Path, Mapping[str, str], bool], Ran]
+class Output(Enum):
+    """Where a call's output goes. A pipe hides the terminal from mise, which then draws no progress, so only a call
+    whose output ireru reads pipes it."""
+
+    PARSED = "parsed"  # stdout captured for parsing; stderr echoed line by line as it arrives, and kept
+    TEED = "teed"  # stdout to the terminal; stderr echoed and kept, because mise names a failed package only there (S8)
+    LIVE = "live"  # the terminal itself: mise draws its own progress
 
 
-def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture: bool) -> Ran:
-    """stderr is echoed line by line as it arrives (mise's progress: `lock` and the probes take minutes) and kept,
-    because mise names a failed package only there (S8). stdout is captured for parsing, or left to the user."""
+# argv, cwd, env, output. The one seam to the process: tests replace it with a fake mise.
+Runner = Callable[[Sequence[str], Path, Mapping[str, str], Output], Ran]
+
+
+def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], output: Output) -> Ran:
+    """A piped stderr is still echoed as it arrives: `lock` and the probes take minutes."""
+    sys.stdout.flush()  # our own lines first: the child writes to the same stdout
+    if output is Output.LIVE:
+        return Ran(subprocess.run(argv, cwd=cwd, env=env).returncode, "", "")
     lines: list[str] = []
     out: list[str] = []
-    pipe = subprocess.PIPE if capture else None
-    sys.stdout.flush()  # our own lines first: the child writes to the same stdout
+    pipe = subprocess.PIPE if output is Output.PARSED else None
     with subprocess.Popen(argv, cwd=cwd, env=env, stdout=pipe, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as p:
         stdout, stderr = p.stdout, p.stderr
         assert stderr is not None  # stderr=PIPE
@@ -158,26 +169,26 @@ class Mise:
         """The same mise reading another config dir. Dry runs and probes stage their config there."""
         return Mise(self.exe, config_dir, self.cwd, self._run)
 
-    def _call(self, args: Sequence[str], *, capture: bool, cwd: Path | None = None, env: Mapping[str, str] = {}) -> Ran:
+    def _call(self, args: Sequence[str], *, output: Output, cwd: Path | None = None, env: Mapping[str, str] = {}) -> Ran:
         full = {**os.environ, "MISE_CONFIG_DIR": str(self.config_dir), **env}
-        return self._run([str(self.exe), *args], cwd or self.cwd, full, capture)
+        return self._run([str(self.exe), *args], cwd or self.cwd, full, output)
 
     def _json(self, args: Sequence[str], *, cwd: Path | None = None, env: Mapping[str, str] = {}) -> Any:  # Any: parsed here
-        ran = self._call(args, capture=True, cwd=cwd, env=env)
+        ran = self._call(args, output=Output.PARSED, cwd=cwd, env=env)
         if ran.code != 0:
             raise MiseError(f"`mise {' '.join(args)}` exited {ran.code}")
         return json.loads(ran.out)
 
     def version(self) -> str:
         """`mise --version` prints '2026.11.14 windows-x64 (2026-11-24)'."""
-        ran = self._call(["--version"], capture=True)
+        ran = self._call(["--version"], output=Output.PARSED)
         if ran.code != 0:
             raise MiseError(f"`mise --version` exited {ran.code}")
         return ran.out.split()[0]
 
     def self_update(self, version: str) -> int:
         """Refused where a package manager installed mise; the caller reports it."""
-        return self._call(["self-update", version, "--yes"], capture=False).code
+        return self._call(["self-update", version, "--yes"], output=Output.LIVE).code
 
     # ---- tools: the stable core ------------------------------------------------------------------
 
@@ -185,7 +196,7 @@ class Mise:
         """Exit 1 when any tool failed; the others are installed anyway (S3). Plain `mise install` would prune the
         deployed superset lock (S3), so it is never run."""
         args = ["install", "--locked", *_flag(dry_run)]
-        return self._call(args, capture=False, env={"MISE_LOCKED": "1"}).code
+        return self._call(args, output=Output.LIVE, env={"MISE_LOCKED": "1"}).code
 
     def ls_global(self, *, missing: bool = False) -> tuple[ToolRow, ...]:
         """`{key: [{version, installed, source: {type, path}}]}`; `{}` when empty, exit 0 either way (S5)."""
@@ -206,7 +217,7 @@ class Mise:
 
     def lock_check(self, universe_dir: Path) -> int:
         """The CI gate. It cannot catch a `github:`/`http:` tool locked for the wrong OS (S1); parse_catalog does."""
-        return self._call(["lock", "--check"], capture=False, cwd=universe_dir, env={"MISE_TRUSTED_CONFIG_PATHS": str(universe_dir)}).code
+        return self._call(["lock", "--check"], output=Output.LIVE, cwd=universe_dir, env={"MISE_TRUSTED_CONFIG_PATHS": str(universe_dir)}).code
 
     # ---- host packages: the young surface, kept behind this one class ---------------------------
 
@@ -222,7 +233,7 @@ class Mise:
 
     def packages_apply(self, *, dry_run: bool = False) -> Applied:
         """winget stops its batch at the first failed package (S8), and only mise's error line names it."""
-        ran = self._call(["bootstrap", "packages", "apply", "--yes", *_flag(dry_run)], capture=False)
+        ran = self._call(["bootstrap", "packages", "apply", "--yes", *_flag(dry_run)], output=Output.TEED)
         if ran.code == 0:
             return Applied(0, ())
         failed = (Failed(Found(_kind(m), PkgId(p)), c, c.lower() == _VERSION_GONE.get(m)) for m, p, c in _FAILED.findall(ran.err))
@@ -230,10 +241,10 @@ class Mise:
 
     def packages_upgrade(self, keys: Sequence[str], *, dry_run: bool = False) -> int:
         """No keys: every configured package that is installed."""
-        return self._call(["bootstrap", "packages", "upgrade", "--yes", *_flag(dry_run), *keys], capture=False).code
+        return self._call(["bootstrap", "packages", "upgrade", "--yes", *_flag(dry_run), *keys], output=Output.LIVE).code
 
     # ---- misc -----------------------------------------------------------------------------------
 
     def exec(self, argv: Sequence[str]) -> int:
         """Scripts see mise tools on PATH. Nothing installs here: `apply`'s tools phase does that, `--locked`."""
-        return self._call(["exec", "--", *argv], capture=False, env={"MISE_LOCKED": "1", "MISE_EXEC_AUTO_INSTALL": "0"}).code
+        return self._call(["exec", "--", *argv], output=Output.LIVE, env={"MISE_LOCKED": "1", "MISE_EXEC_AUTO_INSTALL": "0"}).code

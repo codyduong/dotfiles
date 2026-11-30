@@ -97,6 +97,9 @@ def test_a_fresh_home_compiles_an_empty_selection(home: Path, capsysbinary: pyte
         b"\n"
         b'min_version = { hard = "2026.11.12" }\n'
         b"\n"
+        b"[settings]\n"
+        b"disable_update_warning = true\n"
+        b"\n"
         b"[settings.npm]\n"
         b'package_manager = "npm"\n'
     )

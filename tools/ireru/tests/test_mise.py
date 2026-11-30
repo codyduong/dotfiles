@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from ireru.kinds import Kind, PluginKind
-from ireru.mise import Applied, Bump, Failed, LockChange, Mise, MiseError, PkgState, Ran
+from ireru.mise import Applied, Bump, Failed, LockChange, Mise, MiseError, Output, PkgState, Ran
 from ireru.model import Found, PkgId
 
 EXE = Path("C:/Users/me/.local/bin/mise.exe")
@@ -23,7 +23,7 @@ class Call:
     argv: list[str]
     cwd: Path
     env: dict[str, str]
-    capture: bool
+    output: Output
 
 
 @dataclass
@@ -33,8 +33,8 @@ class Recorder:
     replies: list[Ran] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
 
-    def __call__(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture: bool) -> Ran:
-        self.calls.append(Call(list(argv), cwd, dict(env), capture))
+    def __call__(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str], output: Output) -> Ran:
+        self.calls.append(Call(list(argv), cwd, dict(env), output))
         return self.replies.pop(0) if self.replies else Ran(0, "", "")
 
     def mise(self) -> Mise:
@@ -49,11 +49,11 @@ def extra_env(call: Call, *names: str) -> dict[str, str]:
     return {n: call.env[n] for n in ("MISE_CONFIG_DIR", *names)}
 
 
-def test_install_locked_dry_run_runs_locked_and_streams_its_output() -> None:
+def test_install_locked_dry_run_runs_locked_on_the_terminal() -> None:
     r = Recorder([Ran(1, "", "")])
     assert r.mise().install_locked(dry_run=True) == 1
     call = r.only()
-    assert (call.argv, call.cwd, call.capture) == ([str(EXE), "install", "--locked", "--dry-run"], CWD, False)
+    assert (call.argv, call.cwd, call.output) == ([str(EXE), "install", "--locked", "--dry-run"], CWD, Output.LIVE)
     assert extra_env(call, "MISE_LOCKED") == {"MISE_CONFIG_DIR": str(CONFIG), "MISE_LOCKED": "1"}
 
 
@@ -73,14 +73,14 @@ def test_lock_runs_in_the_universe_dir_and_reads_the_changes(bump: Bump, dry_run
     assert got == (LockChange("jq", ("1.7.1",), ("1.8.1",)),)
     call = r.only()
     assert call.argv == [str(EXE), "lock", "--platform", "windows-x64,linux-x64", "--json", *tail]
-    assert (call.cwd, call.capture) == (universe, True)
+    assert (call.cwd, call.output) == (universe, Output.PARSED)
     assert extra_env(call, "MISE_TRUSTED_CONFIG_PATHS") == {"MISE_CONFIG_DIR": str(CONFIG), "MISE_TRUSTED_CONFIG_PATHS": str(universe)}
 
 
 def test_packages_upgrade_names_each_package() -> None:
     r = Recorder()
     assert r.mise().packages_upgrade(["apt:git", "apt:neovim"]) == 0
-    assert r.only().argv == [str(EXE), "bootstrap", "packages", "upgrade", "--yes", "apt:git", "apt:neovim"]
+    assert (r.only().argv, r.only().output) == ([str(EXE), "bootstrap", "packages", "upgrade", "--yes", "apt:git", "apt:neovim"], Output.LIVE)
     r = Recorder()
     r.mise().packages_upgrade([], dry_run=True)
     assert r.only().argv == [str(EXE), "bootstrap", "packages", "upgrade", "--yes", "--dry-run"]
@@ -105,7 +105,7 @@ def test_packages_status_reads_every_manager_and_keeps_the_version_verbatim() ->
         PkgState(Found(Kind.WINGET, PkgId("Microsoft.WindowsSDK.10.0.28000")), "installed", True, "<"),
         PkgState(Found(PluginKind("foo"), PkgId("bar")), "missing", False, None),
     )
-    assert r.only().argv == [str(EXE), "bootstrap", "packages", "status", "--json"]
+    assert (r.only().argv, r.only().output) == ([str(EXE), "bootstrap", "packages", "status", "--json"], Output.PARSED)
 
 
 def test_packages_status_refuses_a_failed_call() -> None:
@@ -127,7 +127,7 @@ def test_packages_apply_tells_a_version_winget_lacks_from_an_installer_failure()
             Failed(Found(Kind.WINGET, PkgId("Microsoft.PowerShell")), "0x80070643", version_gone=False),
         ),
     )
-    assert r.only().argv == [str(EXE), "bootstrap", "packages", "apply", "--yes"]
+    assert (r.only().argv, r.only().output) == ([str(EXE), "bootstrap", "packages", "apply", "--yes"], Output.TEED)
     assert Recorder([Ran(0, "", err)]).mise().packages_apply() == Applied(0, ())
 
 
@@ -135,12 +135,22 @@ def test_exec_never_installs_and_stays_locked() -> None:
     r = Recorder()
     r.mise().exec(["pwsh", "-File", "test.ps1"])
     call = r.only()
-    assert call.argv == [str(EXE), "exec", "--", "pwsh", "-File", "test.ps1"]
+    assert (call.argv, call.output) == ([str(EXE), "exec", "--", "pwsh", "-File", "test.ps1"], Output.LIVE)
     assert extra_env(call, "MISE_LOCKED", "MISE_EXEC_AUTO_INSTALL") == {
         "MISE_CONFIG_DIR": str(CONFIG),
         "MISE_LOCKED": "1",
         "MISE_EXEC_AUTO_INSTALL": "0",
     }
+
+
+def test_self_update_and_lock_check_run_on_the_terminal() -> None:
+    universe = Path("C:/Users/me/.cache/ireru/universe")
+    r = Recorder([Ran(0, "", ""), Ran(1, "", "")])
+    assert (r.mise().self_update("2026.11.14"), r.mise().lock_check(universe)) == (0, 1)
+    assert [(c.argv, c.cwd, c.output) for c in r.calls] == [
+        ([str(EXE), "self-update", "2026.11.14", "--yes"], CWD, Output.LIVE),
+        ([str(EXE), "lock", "--check"], universe, Output.LIVE),
+    ]
 
 
 def test_discover_reads_the_config_dir_and_the_mise_from_the_environment(tmp_path: Path) -> None:

@@ -190,11 +190,18 @@ LOCK = Path("mise.lock")
 # a third path. With npm, the lock records the version only.
 _NPM: Doc = {("settings", "npm"): {"package_manager": "npm"}}
 
+# ireru pins mise (`[bootstrap] mise`), and apply self-updates to the pin; mise's nag suggests an unpinned upgrade.
+_SETTINGS: Mapping[str, TomlValue] = {"disable_update_warning": True}
+
 
 def render_machine(c: Compiled, *, min_mise: str | None, selection_label: str) -> str:
     """`min_mise` None leaves out the hard version floor: the probe's temp fragment must be readable by a mise older
     than the pin, which apply is about to update."""
-    doc: dict[tuple[str, ...], Mapping[str, TomlValue]] = {**({(): {"min_version": {"hard": min_mise}}} if min_mise else {}), **_NPM}
+    doc: dict[tuple[str, ...], Mapping[str, TomlValue]] = {
+        **({(): {"min_version": {"hard": min_mise}}} if min_mise else {}),
+        ("settings",): _SETTINGS,
+        **_NPM,
+    }
     if c.tools:
         doc[("tools",)] = {k: _tool_value(d) for k, d in c.tools.items()}
     if c.packages:
@@ -241,7 +248,7 @@ def selection_label(sel: Selection) -> str:
 def render_universe(u: Universe, *, min_mise: str) -> str:
     doc: Doc = {
         (): {"min_version": {"hard": min_mise}},
-        ("settings",): {"lockfile_platforms": list(u.platforms)},
+        ("settings",): {"lockfile_platforms": list(u.platforms), **_SETTINGS},
         **_NPM,
         ("tools",): {k: _tool_value(d, u.os[k]) for k, d in u.tools.items()},
     }

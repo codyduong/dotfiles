@@ -4,6 +4,7 @@
 min_version = { hard = "2026.11.12" }
 
 [settings]
+disable_update_warning = true
 lockfile_platforms = ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64", "android-arm64"]
 
 [settings.npm]
