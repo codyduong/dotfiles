@@ -1,0 +1,25 @@
+# Windows OpenSSH Server config, installed to %ProgramData%\ssh\sshd_config by env/scripts/openssh-server (not a
+# dotfile copy: the directory is admin-only). __USER__ becomes the installing user. Reachability is limited to the home
+# network and its VPN by the firewall rule that script adds; this file makes the login itself key-only.
+
+# keys only
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+
+# one account
+AllowUsers __USER__
+
+MaxAuthTries 3
+LoginGraceTime 30
+# drop dead clients (a phone that lost signal) after about 3 minutes
+ClientAliveInterval 60
+ClientAliveCountMax 3
+
+AuthorizedKeysFile .ssh/authorized_keys
+Subsystem sftp sftp-server.exe
+
+# Windows OpenSSH reads an administrator's keys from here, not ~/.ssh/authorized_keys
+Match Group administrators
+       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys
