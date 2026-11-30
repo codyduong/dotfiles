@@ -47,11 +47,13 @@ How I want you to operate across projects (project configs refine these):
 - **Handle secrets safely.** Never echo credentials or sensitive contents into the transcript.
 - **End every turn with a status footer.** I run several sessions at once and switch between
   them without scrolling back. Whenever you stop and hand control back, end with exactly
-  these three one-line fields:
+  these four one-line fields:
   - **My next action:** what I must do now: answer a question, approve, run a command, or
     nothing (waiting on subagents or background work, and which ones).
   - **What is happening/happened:** the current state in one line.
   - **What is next (goal):** the next step and the outcome it serves.
+  - **Tab:** my next action in at most 24 characters, plain text, for the terminal tab
+    (e.g. `approve PR #102`, `nothing: CI running`). On Windows a hook copies it to the WezTerm tab.
 - **Define what you reference where you reference it.** Never use a label, ID or shorthand
   (e.g. a finding code like "M1") unless it is defined in the same paragraph or the one
   right before it. I will not scroll up to decode it.
