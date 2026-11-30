@@ -37,7 +37,8 @@ PowerShell 7 and run:
 ```
 
 ### Day to day
-stage0 puts the `ireru` launcher in `~\.local\bin`.
+stage0 puts the `ireru` launcher in `~\.local\bin`. How ireru works and how to add software:
+[tools/ireru/README.md](tools/ireru/README.md).
 
 | Command | What it does |
 |---|---|
