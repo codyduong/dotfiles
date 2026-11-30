@@ -1,0 +1,63 @@
+#!/bin/bash
+# gh bot: run any gh command as codyduong-agent[bot] with a fresh GitHub App installation token.
+#   gh bot <gh args>   e.g. gh bot issue create -R owner/repo -t title -b body
+#   gh bot setup       move a downloaded private key into place, lock it down, print its fingerprint
+set -euo pipefail
+
+APP_ID=5988285
+INSTALLATION_ID=187388767
+# gh launches script extensions from PowerShell through Git's sh without HOME set, so derive it on Windows.
+case "$(uname -s)" in
+  MINGW* | MSYS*) windows=1 home=$(cygpath -u "$USERPROFILE") ;;
+  *) windows=0 home=$HOME ;;
+esac
+KEY_DIR="$home/.config/gh-bot"
+APP_URL=https://github.com/settings/apps/codyduong-agent
+INSTALL_URL="https://github.com/settings/installations/$INSTALLATION_ID"
+
+fingerprint() {
+  openssl rsa -in "$1" -pubout -outform DER 2>/dev/null | openssl sha256 -binary | openssl base64
+}
+
+setup() {
+  local src
+  src=$(ls -t "$home"/Downloads/codyduong-agent.*.private-key.pem 2>/dev/null | head -n 1) || true
+  if [ -z "$src" ]; then
+    echo "No codyduong-agent.*.private-key.pem in ~/Downloads. Generate one at $APP_URL" >&2
+    exit 1
+  fi
+  mkdir -p "$KEY_DIR"
+  mv "$src" "$KEY_DIR/"
+  if [ "$windows" = 1 ]; then
+    MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$KEY_DIR")" /inheritance:r /grant:r "$USERNAME:(OI)(CI)F" >/dev/null
+  else
+    chmod 700 "$KEY_DIR" && chmod 600 "$KEY_DIR"/*.private-key.pem
+  fi
+  gh extension list | grep -q 'Link-/gh-token' || gh extension install Link-/gh-token
+  echo "Key: $KEY_DIR/$(basename "$src")"
+  echo "Fingerprint: SHA256:$(fingerprint "$KEY_DIR/$(basename "$src")")"
+  echo "Match it on $APP_URL and add it to the key register."
+}
+
+if [ $# -eq 0 ]; then
+  sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+fi
+if [ "$1" = setup ]; then
+  setup
+  exit 0
+fi
+
+key=$(ls -t "$KEY_DIR"/*.private-key.pem 2>/dev/null | head -n 1) || true
+if [ -z "$key" ]; then
+  echo "gh bot: no private key in $KEY_DIR. Generate one at $APP_URL, then run: gh bot setup" >&2
+  exit 1
+fi
+
+token=$(gh token generate -i "$APP_ID" -l "$INSTALLATION_ID" -k "$key" -t)
+status=0
+GH_TOKEN="$token" gh "$@" || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "gh bot: if this is Cody's repo and the app doesn't cover it, add it at $INSTALL_URL. If it's someone else's repo, the app can't be installed there: use plain gh issue or gh pr with -R owner/repo." >&2
+fi
+exit "$status"
