@@ -70,6 +70,21 @@ def test_catalog_errors_are_collected() -> None:
     )
 
 
+def test_a_github_or_http_tool_needs_one_key_per_os() -> None:
+    """Spike S1: `mise lock` gives such a tool one OS's asset on every platform. `linux` is one mise OS; `unix` is three."""
+    assert problems(
+        {
+            "a": {"any": "mise:github:o/a", "windows": "mise:github:o/a-win"},
+            "b": {"unix": {"use": "mise:http:b", "url": "https://example.invalid/b"}, "macos": False},
+            "c": {"windows": "mise:github:o/c", "linux": "mise:github:o/c", "macos": "mise:github:o/c"},
+            "d": {"any": "mise:ripgrep"},
+        }
+    ) == (
+        "catalog/cli.toml [a].any: `github:o/a` would lock one asset for android, linux, macos; give it one key per OS",
+        "catalog/cli.toml [b].unix: `http:b` would lock one asset for android, linux; give it one key per OS",
+    )
+
+
 def test_stale_selection_refs_are_warnings_ignored_and_kept() -> None:
     """The user: "Keep the entry in the file and ignore it until the package comes back.\""""
     cat = load_catalog(FIXTURES / "env", load_ireru_config(FIXTURES / "env"))

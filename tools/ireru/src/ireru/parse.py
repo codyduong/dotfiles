@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, assert_never
 
-from .host import KNOWN_TAGS, Tag
+from .compile import mise_os
+from .host import KNOWN_TAGS, Tag, universe_hosts
 from .identity import MachineCode
 from .kinds import Kind, PluginKind, Route, info, plugin_info
 from .model import (
@@ -174,10 +175,31 @@ def parse_catalog(
                 except _Bad as e:
                     problems.append(f"{at}.{key}: {e}")
             items[iid] = Item(iid, gid, where, str(body.get("note", "")))
+            problems.extend(_platform_bound(items[iid], at))
     presets = _parse_presets(presets_raw, groups, problems)
     if problems:
         raise CatalogError(problems)
     return Catalog(items, groups, presets)
+
+
+_PLATFORM_BLIND = ("github:", "http:")
+
+
+def _platform_bound(item: Item, at: str) -> list[str]:
+    """`mise lock` gives a `github:` or `http:` tool the one asset it finds on every platform, and `lock --check` passes
+    (spike S1). The OS key is the only guard, so such a source may sit only under a key that one mise OS reaches."""
+    reached: dict[Tag, set[str]] = {}
+    for host in universe_hosts():
+        tag = next((t for t in host.tags if t in item.where), None)
+        if tag is not None:
+            reached.setdefault(tag, set()).add(mise_os(host.family))
+    return [
+        f"{at}.{tag}: `{src.id}` would lock one asset for {', '.join(sorted(oses))}; give it one key per OS"
+        for tag, oses in reached.items()
+        if len(oses) > 1
+        for src in item.where[tag]
+        if isinstance(src, Tool) and src.id.startswith(_PLATFORM_BLIND)
+    ]
 
 
 def _parse_presets(raw: Mapping[str, Any], groups: Mapping[GroupId, str], problems: list[str]) -> dict[PresetId, Preset]:

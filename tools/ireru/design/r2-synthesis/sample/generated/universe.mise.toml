@@ -12,7 +12,7 @@ lockfile_platforms = ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64", 
 bat = { version = "latest", os = ["linux", "macos", "windows"] }
 delta = { version = "latest", os = ["linux", "macos", "windows"] }
 docker-cli = "latest"
-dotnet = { version = ["8", "9"], os = ["windows"] }
+dotnet = [{ version = "8", os = ["windows"] }, { version = "9", os = ["windows"] }]
 fd = { version = "latest", os = ["linux", "macos", "windows"] }
 fzf = { version = "latest", os = ["linux", "macos", "windows"] }
 gcloud = { version = "latest", os = ["windows"] }

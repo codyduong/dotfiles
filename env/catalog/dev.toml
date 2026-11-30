@@ -23,7 +23,9 @@ any = "mise:cargo:cargo-edit"
 note = "cargo backend: the lock records the version only, not an artifact hash"
 
 [cargo-lambda]
-any = "mise:github:cargo-lambda/cargo-lambda"
+windows = "mise:github:cargo-lambda/cargo-lambda"
+linux = "mise:github:cargo-lambda/cargo-lambda"
+macos = "mise:github:cargo-lambda/cargo-lambda"
 
 [cargo-wix]
 any = "mise:cargo:cargo-wix"
@@ -96,7 +98,9 @@ note = "mise owns node (approved); NVM and winget Node are declared absent"
 termux = "pkg:nodejs-lts"
 
 [oasdiff]
-any = "mise:github:oasdiff/oasdiff"
+windows = "mise:github:oasdiff/oasdiff"
+linux = "mise:github:oasdiff/oasdiff"
+macos = "mise:github:oasdiff/oasdiff"
 
 [oxipng]
 any = "mise:oxipng"
