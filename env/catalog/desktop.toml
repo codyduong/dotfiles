@@ -1,6 +1,3 @@
-# Converted from windows/winstate/data/catalog/desktop.toml by tools/ireru/migrate/from-winstate.py (design.md M1).
-# Hand-maintained from here: edit this file, not v1.
-
 description = "Daily desktop apps and utilities"
 
 [autohotkey]

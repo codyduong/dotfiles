@@ -1,4 +1,4 @@
-# env/presets.toml (tracked), carried over from windows/winstate/data/presets.toml unchanged.
+# env/presets.toml (tracked).
 # A preset is a named list of groups. `extends` unions another preset's groups in (cycles are an error).
 # Presets are only DEFAULTS: the machine's selection can add and skip on top.
 

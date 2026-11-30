@@ -13,7 +13,7 @@ try {
 }
 finally { $key.Dispose() }
 
-Add-Type -Namespace Winstate -Name User32 -MemberDefinition @'
+Add-Type -Namespace Ireru -Name User32 -MemberDefinition @'
 [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
 public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
 '@
@@ -21,5 +21,5 @@ $HWND_BROADCAST = [IntPtr]0xffff
 $WM_SETTINGCHANGE = 0x1A
 $SMTO_ABORTIFHUNG = 0x2
 $result = [UIntPtr]::Zero
-[void][Winstate.User32]::SendMessageTimeout($HWND_BROADCAST, $WM_SETTINGCHANGE, [UIntPtr]::Zero, 'Environment', $SMTO_ABORTIFHUNG, 5000, [ref]$result)
+[void][Ireru.User32]::SendMessageTimeout($HWND_BROADCAST, $WM_SETTINGCHANGE, [UIntPtr]::Zero, 'Environment', $SMTO_ABORTIFHUNG, 5000, [ref]$result)
 Write-Output "added $shims to the User PATH and broadcast the change; programs started from Explorer from now on see it"
