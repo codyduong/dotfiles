@@ -64,8 +64,10 @@ How I want you to operate across projects (project configs refine these):
 
 ## Git Commits
 
-Do not include a Co-Authored-By trailer in commit messages. The engineer directing AI
-takes full ownership of commits — attribution is to the git user, not the AI.
+Do not include an AI attribution trailer (Co-Authored-By or similar) in commit messages
+unless the project's AGENTS.md specifies one; then follow that project rule exactly.
+Otherwise the engineer directing AI takes full ownership of commits — attribution is to
+the git user, not the AI.
 
 Never rebase without preserving the original author dates. Always pass
 `--committer-date-is-author-date` (plain rebase keeps the author date but resets the
