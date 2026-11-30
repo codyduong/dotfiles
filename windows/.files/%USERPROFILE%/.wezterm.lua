@@ -361,7 +361,24 @@ end
 
 -- display-only shorthand that saves cells. Every replacement is one glyph Meslo draws in one cell; ligatures would
 -- save nothing (Meslo has none, and a monospace ligature keeps one cell per character).
-local SHORTHAND_SYMBOLS = { { "...", "…" }, { "->", "→" }, { "=>", "⇒" }, { "<=", "≤" }, { ">=", "≥" }, { "!=", "≠" } }
+-- Longest first, so "<=>" becomes ⇔ rather than "<" and ⇒. The long-arrow glyphs (⟺ ⟹ ⟸) are not in Meslo: wezterm
+-- falls back to Segoe UI Symbol, 1.3 cells wide in a 1-cell slot, so long arrows map to the short ones.
+local SHORTHAND_SYMBOLS = {
+	{ "<==>", "⇔" },
+	{ "<-->", "↔" },
+	{ "<=>", "⇔" },
+	{ "<->", "↔" },
+	{ "==>", "⇒" },
+	{ "-->", "→" },
+	{ "<--", "←" },
+	{ "...", "…" },
+	{ "->", "→" },
+	{ "=>", "⇒" },
+	{ "<-", "←" },
+	{ "<=", "≤" },
+	{ ">=", "≥" },
+	{ "!=", "≠" },
+}
 -- whole words only: after a space or "(", before a space or punctuation, so paths and identifiers stay as they are
 local SHORTHAND_WORDS = {
 	{ "and", "&" },
