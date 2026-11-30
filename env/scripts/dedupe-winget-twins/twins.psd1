@@ -2,5 +2,5 @@
 @{
     'sharkdp.bat' = 'bat'; 'dandavison.delta' = 'delta'; 'sharkdp.fd' = 'fd'; 'junegunn.fzf' = 'fzf'; 'GitHub.cli' = 'gh'
     'jqlang.jq' = 'jq'; 'BurntSushi.ripgrep.MSVC' = 'rg'; 'sxyazi.yazi' = 'yazi'; 'ajeetdsouza.zoxide' = 'zoxide'
-    'GoLang.Go' = 'go'; 'OpenJS.NodeJS.20' = 'node'; 'CoreyButler.NVMforWindows' = 'node'
+    'GoLang.Go' = 'go'; 'OpenJS.NodeJS.20' = 'node'
 }

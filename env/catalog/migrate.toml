@@ -4,5 +4,5 @@
 description = "Remove install.ps1-era duplicates that mise now provides"
 
 [dedupe-winget-twins]
-note = "uninstalls each winget twin only when `mise which` resolves its replacement; pyenv-win, scoop, cargo and winget mise are not in it"
+note = "uninstalls each winget twin only when `mise which` resolves its replacement; NVM, pyenv-win, scoop and winget mise are not in it"
 windows = "script:dedupe-winget-twins"
