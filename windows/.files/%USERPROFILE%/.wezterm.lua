@@ -190,6 +190,8 @@ local nvimPanes = {}
 local panesLogicalText = {}
 -- scrolling titles for tabs too narrow to show them, key: tab_id, value: { start = ms, loop = bool, overflow, offset }
 local tabMarquees = {}
+-- the last two hover values format-tab-title got for each tab, key: tab_id, value: { older, newer }
+local tabHover = {}
 -- tabs that rang the bell since they were last active, key: tab_id, value: a key of ATTENTION
 local tabAttention = {}
 -- why an agent rang: ~/.claude/hooks/wezterm-attention.sh writes the state to a file named for its pane. A bell
@@ -201,7 +203,8 @@ local ATTENTION = {
 	done = { background = "#9A348E" }, -- plum: your turn, nothing running
 	background = { foreground = "#DA627D" }, -- blush text: turn over, background work will wake it, no action needed
 }
-local tabBarFrame = false
+-- key: window_id, see redraw_tab_bar
+local tabBarFrames = {}
 
 -- last run for ease of tracking
 local lastRun = { "N/A", "", "" }
@@ -327,12 +330,16 @@ local function marquee_offset(elapsed, overflow, loop)
 	return math.min(overflow, math.max(0, (elapsed - MARQUEE_PAUSE_MS) // MARQUEE_STEP_MS))
 end
 
-local function marquee_due()
+-- a hover marquee outlives the hover (see format-tab-title), so only a still-hovered one counts
+local function marquee_due(window)
 	local now = now_ms()
-	for tab_id, marquee in pairs(tabMarquees) do
-		if wezterm.mux.get_tab(tab_id) == nil then
-			tabMarquees[tab_id] = nil
-		elseif marquee_offset(now - marquee.start, marquee.overflow, marquee.loop) ~= marquee.offset then
+	for _, tab in ipairs(window:mux_window():tabs()) do
+		local marquee = tabMarquees[tab:tab_id()]
+		if
+			marquee ~= nil
+			and (marquee.loop or tabHover[tab:tab_id()][2])
+			and marquee_offset(now - marquee.start, marquee.overflow, marquee.loop) ~= marquee.offset
+		then
 			return true
 		end
 	end
@@ -340,10 +347,12 @@ local function marquee_due()
 end
 
 -- wezterm rebuilds the tab bar (calling format-tab-title) on events, not on a timer. Changing the status text is
--- one such event, so flip the unused left status between two strings that both render as nothing.
+-- one such event, so flip the unused left status between two strings that both render as nothing. The flag is per
+-- window: an unchanged status is a no-op.
 local function redraw_tab_bar(window)
-	tabBarFrame = not tabBarFrame
-	window:set_left_status(tabBarFrame and "\x1b[0m" or "")
+	local id = window:window_id()
+	tabBarFrames[id] = not tabBarFrames[id]
+	window:set_left_status(tabBarFrames[id] and "\x1b[0m" or "")
 end
 
 local function tab_title(tab_info)
@@ -363,6 +372,12 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 	local title = tab_title(tab)
 	local foreground = nil
 	local background = nil
+
+	-- wezterm formats each tab twice per redraw: first with hover = false to measure it, then with the real hover. So
+	-- whether the previous redraw hovered this tab is the value from two calls back.
+	local hoverCalls = tabHover[tab.tab_id] or { false, false }
+	local hoveredBefore = hoverCalls[1]
+	tabHover[tab.tab_id] = { hoverCalls[2], hover }
 
 	local process = basename(title)
 	local muxTab = wezterm.mux.get_tab(tab.tab_id)
@@ -442,20 +457,25 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 		title = process
 	end
 
-	local width = max_width - wezterm.column_width(prefix) - wezterm.column_width(suffix)
+	-- a crowded tab bar can leave no room past the prefix
+	local width = math.max(1, max_width - wezterm.column_width(prefix) - wezterm.column_width(suffix))
 	local overflow = wezterm.column_width(title) - width
-	if overflow <= 0 then
-		tabMarquees[tab.tab_id] = nil
-		title = prefix .. title .. suffix
-	elseif not (hover or tab.is_active) then
-		tabMarquees[tab.tab_id] = nil
-		title = prefix .. wezterm.truncate_right(title, width - 1) .. "…" .. suffix
+	local marquee = tabMarquees[tab.tab_id]
+	if overflow <= 0 or not (hover or tab.is_active) then
+		-- the measuring call (hover = false) must not end a hover marquee
+		if marquee ~= nil and (marquee.loop or hover) then
+			tabMarquees[tab.tab_id] = nil
+		end
+		if overflow <= 0 then
+			title = prefix .. title .. suffix
+		else
+			title = prefix .. wezterm.truncate_right(title, width - 1) .. "…" .. suffix
+		end
 	else
 		-- hovering plays the title once (hover off and on to replay), the active tab loops it
 		local loop = not hover
 		-- keep the clock when only the text changes: agents animate a spinner in their title
-		local marquee = tabMarquees[tab.tab_id]
-		if marquee == nil or marquee.loop ~= loop then
+		if marquee == nil or marquee.loop ~= loop or (hover and not hoveredBefore) then
 			marquee = { start = now_ms(), loop = loop }
 			tabMarquees[tab.tab_id] = marquee
 		end
@@ -669,26 +689,30 @@ wezterm.on("update-right-status", function(window, pane)
 end)
 
 wezterm.on("update-status", function(window, pane)
-	if marquee_due() then
+	if window:is_focused() and marquee_due(window) then
 		redraw_tab_bar(window)
 	end
 end)
 
 -- agents ring the bell when they stop or need input (the hooks in ~/.claude/settings.json). Every window gets this
--- event, so read the state file and leave it: the next hook overwrites it.
+-- event; the one holding the pane takes the state file, so a later plain bell in that pane reads as done.
 wezterm.on("bell", function(window, pane)
 	local tab = pane:tab()
-	if tab == nil or tab:tab_id() == tab:window():active_tab():tab_id() then
+	if tab == nil or tab:window():window_id() ~= window:window_id() then
 		return
 	end
+	local path = ATTENTION_DIR .. pane:pane_id()
 	local state = "done"
-	local file = io.open(ATTENTION_DIR .. pane:pane_id())
+	local file = io.open(path)
 	if file ~= nil then
 		state = file:read("a")
 		file:close()
+		os.remove(path)
 	end
-	tabAttention[tab:tab_id()] = state
-	redraw_tab_bar(window)
+	if tab:tab_id() ~= window:active_tab():tab_id() then
+		tabAttention[tab:tab_id()] = state
+		redraw_tab_bar(window)
+	end
 end)
 
 wezterm.on("scroll-half-up", function(window, pane)
@@ -714,7 +738,6 @@ wezterm.on("pane-closed", function(pane)
 	tmuxPanes[paneId] = nil
 	nvimPanes[paneId] = nil
 	panesLogicalText[paneId] = nil
-	os.remove(ATTENTION_DIR .. paneId)
 end)
 
 wezterm.on("disable-unseen-temp", function(window, pane)
