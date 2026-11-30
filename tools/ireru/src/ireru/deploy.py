@@ -100,50 +100,60 @@ def deploy(roots: Sequence[DeployRoot], repo: Path, home: Path, manifest: Path, 
 
     copy: overwrite when the target equals the last deployed hash (manifest) or the repo file; otherwise keep it and
     list it in `edited_here`. Nothing is captured back automatically. Idempotent: a rerun changes nothing that
-    already matches, and a crash leaves a prefix of files deployed.
+    already matches, and a run that fails part way still records every copy it made.
     """
     old = _load_manifest(manifest)
     new: dict[str, str] = {}
     linked = copied = unchanged = 0
     edited: list[Path] = []
     blocked: list[Path] = []
-    for target, (src, mode) in plan(roots, repo, home).items():
-        key = str(target)
-        if any(p.exists() and not p.is_dir() for p in target.parents) or (target.is_dir() and not target.is_symlink()):
-            blocked.append(target)
-            continue
-        if mode is DeployMode.SYMLINK_EACH:
-            if target.is_symlink():
-                if target.exists() and os.path.samefile(target, src):  # not readlink: Windows prefixes it with `\\?\`
-                    unchanged += 1
-                    continue
-            elif target.exists() and target.read_bytes() != src.read_bytes():
+    try:
+        for target, (src, mode) in plan(roots, repo.absolute(), home).items():
+            key = str(target)
+            if any(p.exists() and not p.is_dir() for p in target.parents) or (target.is_dir() and not target.is_symlink()):
                 blocked.append(target)
                 continue
-            linked += 1  # missing, a link elsewhere, or a real file with the repo's bytes: nothing is lost
-            if not dry_run:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.unlink(missing_ok=True)
-                target.symlink_to(src)
-            continue
-        want = _sha256(src)
-        have = _sha256(target) if target.is_file() else None
-        if have == want:
-            unchanged += 1
-            new[key] = want
-        elif have is None or have == old.get(key):
-            copied += 1
-            new[key] = want
-            if not dry_run:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                _copy_atomic(src, target)
-        else:
-            edited.append(target)
-            if key in old:
-                new[key] = old[key]  # once the edit is undone, the next run sees our own copy and updates it
+            if target.exists() and os.path.samefile(target, src):
+                # Already the repo file: our link, or a parent directory linked into the checkout. Replacing it
+                # would delete the repo file. (Not readlink: Windows prefixes it with `\\?\`.)
+                unchanged += 1
+                continue
+            if mode is DeployMode.SYMLINK_EACH:
+                if not target.is_symlink() and target.exists() and target.read_bytes() != src.read_bytes():
+                    blocked.append(target)
+                    continue
+                linked += 1  # missing, a link elsewhere, or a real file with the repo's bytes: nothing is lost
+                if not dry_run:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.unlink(missing_ok=True)
+                    target.symlink_to(src)
+                continue
+            want = _sha256(src)
+            have = _sha256(target) if target.is_file() else None
+            if have == want:
+                unchanged += 1
+                new[key] = want
+            elif have is None or have == old.get(key):
+                if not dry_run:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    _copy_atomic(src, target)
+                copied += 1
+                new[key] = want
+            else:
+                edited.append(target)
+                if key in old:
+                    new[key] = old[key]  # once the edit is undone, the next run sees our own copy and updates it
+    except BaseException:
+        if not dry_run:  # keep what this run copied, and every older entry it did not reach
+            _write_manifest(manifest, {**old, **new})
+        raise
     if not dry_run and new != old:
-        write_atomic(manifest, json.dumps({"version": _MANIFEST_VERSION, "copied": dict(sorted(new.items()))}, indent=2) + "\n")
+        _write_manifest(manifest, new)
     return DeployReport(linked, copied, unchanged, tuple(edited), tuple(blocked))
+
+
+def _write_manifest(path: Path, copied: dict[str, str]) -> None:
+    write_atomic(path, json.dumps({"version": _MANIFEST_VERSION, "copied": dict(sorted(copied.items()))}, indent=2) + "\n")
 
 
 def summary(report: DeployReport, home: Path) -> list[str]:

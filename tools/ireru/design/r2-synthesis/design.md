@@ -984,6 +984,53 @@ departs from the sections above, this section wins.
   - winget reports `<` as the installed version of `Microsoft.WindowsSDK.10.0.28000` (an ARP entry with no manifest
     version), and first sightings would record it. Such a string can never be pinned.
 
+Edges build (2026-11-30, branch `ireru-edges`): native managers, dotfile deploy, the interactive verbs and script
+elevation. **Pending user acceptance.**
+
+- **E1. Deploy.** `deploy.plan` maps target to source, and a later root wins. `exclude` globs match the relative path
+  or any one component. `target` is `~/...` or absolute. copy: a target whose bytes equal the repo file is
+  `unchanged`; a missing target, or one that still has the hash in `deployed.json`, is copied (temp file, then
+  `os.replace`); anything else is `edited` and kept. On a first deploy, with no manifest yet, every differing file
+  reads as `edited`. symlink-each: a missing target, a link elsewhere, or a real file with the repo's bytes becomes a
+  link; a real file that differs is `blocked` and kept. A directory where a file goes is `blocked`. A target that
+  already is the repo file (a home directory linked into the checkout) is `unchanged`, never replaced. Nothing is
+  deleted. `deployed.json` is `{"version": 1, "copied": {<absolute target>: <sha256>}}`, written when it changed, and
+  also when a run fails part way (old entries plus this run's copies). Comparison is byte for byte, so a home copy
+  that differs only in line endings reads as `edited`. A read-only dry run of this worktree against the real home found
+  4 such files and 6 with real content differences; the main checkout is CRLF and matches more of them.
+- **E2. Windows roots** mirror `windows/scripts/bootstrap.ps1`: `shared/home` and the three `windows/.files/%VAR%`
+  trees, each with `*.md` excluded (the catalog lacked the exclude on `%LOCALAPPDATA%` and `%APPDATA%`). `dotfiles`
+  joined `base`. `windows/.files/%SystemRoot%` holds Scheduled Task XMLs, which bootstrap never copied. They are now
+  the script items `komorebi-task` and `buttery-taskbar-task` in a new add-on group `scheduled-tasks`. Each rewrites
+  every `<UserId>` to the current user and registers the XML elevated. Not built, needs a design call: the PowerShell
+  profile half of bootstrap (the `windows/*.ps1`, `aliases`, `components`, `functions` copies into the profile
+  directory, which is `Documents` and may be OneDrive-redirected; the generated `bootstrap` alias; the `oh-my-posh` and
+  `zoxide` caches; the komorebi JSON patch, which edits a deployed file and so would read as `edited` on every run).
+  The `Komorebi` task imports `aliases/i3.ps1` from that profile.
+- **E3. Native managers.** `PsGallery` runs `pwsh -NoProfile -NonInteractive -Command` with
+  `Get-InstalledPSResource`, `Install-PSResource` (PSGallery, CurrentUser, `-TrustRepository`) and `Update-PSResource`.
+  Arguments travel in environment variables. `installed()` gives the newest version of each module, and a pin installs
+  beside newer versions. `-Prerelease` is passed for the catalog option `prerelease = true` or a version with `-`. The
+  local PSResourceGet is 1.2.1 under pwsh 7.6.10. `PkgManager` reads `dpkg-query` and runs `pkg install -y` with
+  `--force-confold`; it never pins (not run on a device). Every native process gets stdin from the null device, so a
+  prompt fails instead of hanging unseen.
+- **E4. Spike S11, partly.** `Find-PSResource -Name PSReadLine -Version 2.4.0-beta0 -Repository PSGallery` returns
+  `2.4.0` with `Prerelease = beta0`, with or without `-Prerelease` (observed). Not tested: an unlisted version.
+- **E5. Verbs.** `init` keeps the frozen identity step, then recomputes the selection path from the code (R8's open
+  note). On a terminal it lists presets and the add-on groups that have something on this host, and asks for both. The
+  default is the current selection, else the first preset in `env/presets.toml` (`base`), not the transcript's
+  `workstation`. Off a terminal it keeps an existing selection, or picks the first preset and says so. Every item that
+  applies on this host goes into `seen.toml`. `use` adds refs and lifts an identical `skip` entry; when a skipped group
+  still covers a named item, it warns and names the entry. `skip` moves refs from `add` to `skip`. Both refuse an
+  unknown name before writing. `use` answered `y` calls `apply`, which this branch does not build. `offer` asks once per pending item (add, not now, skip
+  forever) and only lists them off a terminal. A terminal is `stdin.isatty()` plus, on Windows, `GetConsoleMode`:
+  Windows reports the NUL device as a tty.
+- **E6. Elevation.** ireru never elevates. `wsl`, `meslo-font`, `debloat-appx` and the two task scripts relaunch their
+  `run.ps1` with `Start-Process -Verb RunAs -Wait -PassThru` and exit with the child's code, 3010 included (the
+  propagation was checked with an unelevated child). The elevated window closes when it ends, so its output, error
+  text included, is lost; only the exit code comes back. `test.ps1` stays
+  unelevated. `meslo-font` passes oh-my-posh's path, because the elevated process does not inherit mise's PATH.
+
 ## Open questions and risks
 
 Questions (the user's answer is the resolution):
@@ -1034,7 +1081,7 @@ Spikes (none run; each names what it unblocks):
 - **S10** uv: `uv run --script` with `dependencies = []` and `requires-python = ">=3.11"` on Windows PS 5.1, Linux, macOS and
   on Termux with the `pkg` uv and Python 3.14, including startup time; the first-run `mise exec uv@<pin>` path.
 - **S11** PSGallery: `Install-PSResource -Version` for an unlisted version and for a prerelease string (v1 has
-  `PSReadLine 2.4.0-beta0`).
+  `PSReadLine 2.4.0-beta0`). The prerelease string resolves (E4). The unlisted version is untested.
 
 Risks:
 

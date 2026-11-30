@@ -158,6 +158,17 @@ def test_an_unknown_name_writes_nothing_and_says_where_items_live(
     assert state(laptop, "selection.toml") == before
 
 
+def test_use_says_when_a_skipped_group_still_wins(laptop: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert verbs.skip(context(), ["group:cli"]) is Exit.OK
+    capsys.readouterr()
+    assert verbs.use(context(), ["fd"]) is Exit.OK
+    assert capsys.readouterr().out == (
+        "use fd: wrote ~/.config/ireru/selection.toml\n"
+        "warning: fd stays skipped by `group:cli` in skip; remove that entry to install it\n"
+        "`ireru apply` installs it\n"
+    )
+
+
 def test_skip_removes_the_add_and_never_uninstalls(laptop: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert verbs.skip(context(), ["lazygit", "obs"]) is Exit.OK
     assert capsys.readouterr().out == (

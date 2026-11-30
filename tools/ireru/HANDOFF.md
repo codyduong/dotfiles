@@ -16,14 +16,15 @@ rationale live there and in commit messages, not in a separate decision log.
   decisions, machine identity). Identity is frozen: a 6-hex keyed hash of the OS machine ID, or a random code where there
   is none, with tracked files at `env/machines/<code>.toml`.
 - **Spikes:** S1 to S5, S7 and S8 ran on 2026-11-30 (`design/spikes.md`).
-- **Engine (branch `ireru-engine`, worktree `~/dotfiles-ireru-engine`):** `mise.py` and the verbs `apply`, `status`,
-  `lock` and `upgrade` are built against a fake mise process (`tests/test_engine.py`); design.md "Engine build" lists
-  where they depart from the design. `ireru lock` and `ireru apply --dry-run` ran against the real `env/` with an
-  isolated mise home and a scratch merge of both branches; nothing was installed (findings: design.md "Engine build"). Built in parallel on branch `ireru-edges`: `native.py`, `deploy.py` and the
-  verbs `init`, `use`, `skip`, `offer`. Merging the two conflicts only in apply.py's imports, plus one call: `use` calls
-  `apply(ctx)`, which now takes `open_mise(ctx), MANAGERS`.
+- **Engine:** `mise.py` and the verbs `apply`, `status`, `lock` and `upgrade`, tested against a fake mise process
+  (`tests/test_engine.py`). design.md "Engine build" lists where they depart from the design. `ireru lock` and
+  `ireru apply --dry-run` ran against the real `env/` with an isolated mise home; nothing was installed.
+- **Edges:** `deploy.py` (copy with edit detection, symlink-each), `native.py` (PSGallery through PSResourceGet, Termux
+  `pkg`), and the verbs `init`, `use`, `skip` and `offer`. In `env/`, admin scripts elevate themselves and the Scheduled
+  Task XMLs are script items. Design reconciliation E1 to E6.
 - **Not built:** `registry.py`; the `Apply? [y/N]` prompt and the end-of-apply `offer`; manager version ordering; a
-  hand-install report for host packages.
+  hand-install report for host packages; the PowerShell profile half of `bootstrap.ps1` (E2; M5 says the cache steps
+  become script items).
 
 ## Checks
 
@@ -34,8 +35,7 @@ uv run --no-project --with mypy --with pytest python -m pytest -q
 uv run --no-project --with mypy --with pytest python -m mypy
 ```
 
-Never use plain `uv run`, which creates a `.venv` and `uv.lock`. Last result on `ireru-engine`: 125 passed, 1 skipped;
-mypy strict clean on 27 files.
+Never use plain `uv run`, which creates a `.venv` and `uv.lock`.
 
 An end-to-end check without touching the machine: point `MISE_CONFIG_DIR`, `MISE_DATA_DIR`, `MISE_CACHE_DIR` and
 `MISE_STATE_DIR` at a scratch dir, `HOME` and `USERPROFILE` at a scratch home that has `AppData/Local` (mise's sigstore

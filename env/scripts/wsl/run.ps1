@@ -1,6 +1,7 @@
 # Enables the WSL optional features and installs the distro. Exit 3010 means a reboot is required.
 # Needs admin. ireru never elevates, so an unelevated run relaunches this file elevated (one UAC prompt) and exits with
-# its exit code, 3010 included. The elevated run's output stays in its own window. test.ps1 runs unelevated.
+# its exit code, 3010 included. The elevated window closes when it ends, so only its exit code comes back. test.ps1
+# runs unelevated.
 $ErrorActionPreference = 'Stop'
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {

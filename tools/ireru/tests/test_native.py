@@ -132,7 +132,8 @@ def test_pkg_installs_what_is_missing_and_leaves_the_rest() -> None:
     assert pkg.apply(NativeReq(Kind.PKG, "git", Latest("rolling"), {})) == Outcome(True, "2.47.1", "already installed")
     assert pkg.apply(NativeReq(Kind.PKG, "ripgrep", Latest("rolling"), {})) == Outcome(True, "2.0", "installed")
     assert pkg.upgrade("git") == Outcome(True, "2.0", "installed")
-    assert fake.calls == [["pkg", "install", "-y", "ripgrep"], ["pkg", "install", "-y", "git"]]
+    keep = ["-o", "Dpkg::Options::=--force-confold"]
+    assert fake.calls == [["pkg", "install", "-y", *keep, "ripgrep"], ["pkg", "install", "-y", *keep, "git"]]
 
 
 def test_pkg_cannot_pin_and_reports_a_failed_install() -> None:

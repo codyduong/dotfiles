@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from ireru import deploy as deploy_module
 from ireru.compile import DeployRoot, compile_machine
 from ireru.deploy import DeployReport, deploy, plan, summary
 from ireru.host import Family, Host
@@ -183,3 +184,38 @@ def test_a_manifest_of_another_version_is_refused(repo: Path, tmp_path: Path) ->
     manifest.write_text('{"version": 2, "copied": {}}', encoding="utf-8")
     with pytest.raises(ValueError, match="deployed.json version 2 is not 1"):
         run(repo, home)
+
+
+@pytest.mark.parametrize("mode", [COPY, LINK])
+def test_a_home_directory_linked_into_the_checkout_leaves_the_repo_file_alone(
+    repo: Path, tmp_path: Path, mode: DeployMode
+) -> None:
+    """`~/.config` linked by hand to the repo's `.config`: the target IS the source, and must not be replaced."""
+    if not _can_symlink(tmp_path):
+        pytest.skip("this account cannot create symlinks")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".config").symlink_to(repo / "shared" / "home" / ".config", target_is_directory=True)
+    root = (DeployRoot("shared/home", None, (), mode),)
+    report = deploy(root, repo, home, tmp_path / "deployed.json", dry_run=False)
+    assert (report.unchanged, report.linked + report.copied) == (1, 1)
+    source = repo / "shared" / "home" / ".config" / "a.toml"
+    assert not source.is_symlink() and source.read_text(encoding="utf-8") == "a\n"
+
+
+def test_a_run_that_fails_part_way_records_the_copies_it_made(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    real_copy = deploy_module._copy_atomic
+
+    def copy_then_fail(src: Path, dst: Path) -> None:
+        if dst.name == "settings.json":
+            raise PermissionError(f"{dst} is locked by a running app")
+        real_copy(src, dst)
+
+    monkeypatch.setattr("ireru.deploy._copy_atomic", copy_then_fail)
+    with pytest.raises(PermissionError):
+        run(repo, home)
+    recorded = json.loads((home / ".config" / "ireru" / "deployed.json").read_text(encoding="utf-8"))["copied"]
+    assert sorted(recorded) == sorted(str(home / k) for k in (".config/a.toml", ".gitconfig"))

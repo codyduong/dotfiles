@@ -747,6 +747,10 @@ def use(ctx: Context, refs: Sequence[str]) -> Exit:
     seen = Seen(ctx.seen.offered | _items(ctx.catalog, parsed))
     path = _save(ctx, new, seen)
     print(f"use {' '.join(refs)}: wrote {_shown(ctx, path)}")
+    active = selected(ctx.catalog, new)
+    for ref in new.skip:  # skip beats add: an item under a skipped group stays skipped
+        if still := sorted(_items(ctx.catalog, [ref]) & _items(ctx.catalog, parsed) - active.keys()):
+            print(f"warning: {' '.join(still)} stays skipped by `{ref_text(ref)}` in skip; remove that entry to install it")
     if _interactive() and input("Apply now? [y/N] ").strip().lower() in ("y", "yes"):
         return apply(replace(ctx, selection=new, seen=seen))
     print("`ireru apply` installs it")

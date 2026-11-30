@@ -40,7 +40,14 @@ Run = Callable[[Sequence[str], Mapping[str, str]], subprocess.CompletedProcess[s
 
 def run_process(argv: Sequence[str], env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        list(argv), env={**os.environ, **env}, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        list(argv),
+        env={**os.environ, **env},
+        stdin=subprocess.DEVNULL,  # output is captured, so a prompt would hang unseen: fail it instead
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
 
 
@@ -88,7 +95,8 @@ class PkgManager:
         return self._install(pkg)  # `pkg install` upgrades an installed package in place
 
     def _install(self, pkg: str) -> Outcome:
-        proc = self.run(["pkg", "install", "-y", pkg], {})
+        # A changed config file of an upgraded package: keep the one on the machine instead of asking.
+        proc = self.run(["pkg", "install", "-y", "-o", "Dpkg::Options::=--force-confold", pkg], {})
         have = self.installed().get(pkg)
         if proc.returncode != 0 or have is None:
             return Outcome(False, have, _failure(proc))
