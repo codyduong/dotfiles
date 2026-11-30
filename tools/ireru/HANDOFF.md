@@ -105,11 +105,13 @@ The cause is not known.
 3. The profile half of `bootstrap.ps1` (E2 design call): the user leans to script items, pending answers on script
    languages, platforms and idempotency (given in the PR). `POSH_THEMES_PATH` still comes from the winget oh-my-posh
    (`shell.toml` note).
-4. PATH length (user's call): a tool started through a mise shim gets every tool's bin directory, about 4,900
-   characters for 83 tools, and with an ordinary base PATH that crosses the 8191 cmd.exe accepts (mise warns). The
-   profile now prepends only the shims directory, which fixes the shell but not shim-started tools. The fix mise
-   documents is a short `MISE_INSTALLS_DIR`, set as a user environment variable by a script item next to
-   `mise-shims-path`. It needs every tool reinstalled. M7 is done: `windows/winstate/` and the converter are deleted.
+4. PATH length: a tool started through a mise shim gets every tool's bin directory (5,178 characters for 83 tools),
+   which crossed the 8191 cmd.exe accepts (mise warns). The profile now prepends only the shims directory; six dead
+   or duplicate User PATH entries are gone (a shim-started tool now sees 7,838). The core script item
+   `mise-installs-dir` sets `MISE_INSTALLS_DIR=C:\.mise-installs`; the apply after it, from a new shell, reinstalls
+   every tool there (about 1,700 characters shorter). Then the user deletes `%LOCALAPPDATA%\mise\installs` and `\i`.
+   Never run `mise install` with a test `MISE_INSTALLS_DIR`: it reshims the shared shims directory from that folder
+   (it emptied it once on aae427; `mise reshim` restored it). M7 is done.
 5. Run stage0 on a fresh Windows machine or VM.
 
 On aae427, `~/.local/bin/ireru.cmd` and `~/.config/ireru/home` point at this worktree; repoint both at `~/dotfiles`
