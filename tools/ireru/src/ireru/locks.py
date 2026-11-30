@@ -74,8 +74,12 @@ class Order(Enum):
 
 @dataclass(frozen=True, slots=True)
 class Installed:
-    version: str
+    version: str | None  # None: installed, but its manager reports no version (winget's `<`), so nothing records one
     vs: Callable[[str], Order]  # how `version` orders against another version
+
+
+def _unknown(other: str) -> Order:
+    return Order.UNKNOWN
 
 
 # I/O seams. `ManagerOrder`: dpkg, rpm and winget each order versions their own way. `Offers`: does the source still
@@ -95,7 +99,7 @@ def lock_key(pkg: Package, host: Host) -> LockKey:
 
 
 def installed_on(
-    desired: Desired, host: Host, rows: Iterable[tuple[Found, str]], order: ManagerOrder
+    desired: Desired, host: Host, rows: Iterable[tuple[Found, str | None]], order: ManagerOrder
 ) -> dict[LockKey, Installed]:
     """What the probe saw, keyed like the lock. Probe rows are unscoped (`apt:git`, a bare psgallery name) and may
     differ in case where the manager ignores it; each lands on its desired package's scoped key."""
@@ -103,7 +107,7 @@ def installed_on(
     for found, version in rows:
         key = key_of(desired, host, found)
         if key is not None:
-            out[key] = Installed(version, partial(order, found.kind, version))
+            out[key] = Installed(version, _unknown if version is None else partial(order, found.kind, version))
     return out
 
 
@@ -249,23 +253,25 @@ def prune_orphans(lock: HostLock, catalog: Catalog) -> HostLock:
 
 def record_first_seen(lock: HostLock, desired: Desired, host: Host, installed: Mapping[LockKey, Installed]) -> HostLock:
     """Add what this host installed that the lock has never seen. Never changes an existing entry, and never records
-    an ignored or hand-pinned package."""
+    an ignored or hand-pinned package, or one with no version."""
     new = {
-        key: installed[key].version
+        key: version
         for _, pkg in host_packages(desired)
         if _records(pkg) and (key := lock_key(pkg, host)) in installed and key not in lock.accepted
+        if (version := installed[key].version) is not None
     }
     return HostLock({**lock.accepted, **new})
 
 
 def accept_installed(lock: HostLock, desired: Desired, host: Host, installed: Mapping[LockKey, Installed], keys: Iterable[LockKey]) -> HostLock:
     """`lock --accept` and `upgrade`: record what is installed for `keys`, replacing what the lock held. Ignored and
-    hand-pinned packages are never recorded."""
+    hand-pinned packages, and packages with no version, are never recorded."""
     wanted = set(keys)
     new = {
-        key: installed[key].version
+        key: version
         for _, pkg in host_packages(desired)
         if _records(pkg) and (key := lock_key(pkg, host)) in wanted and key in installed
+        if (version := installed[key].version) is not None
     }
     return HostLock({**lock.accepted, **new})
 

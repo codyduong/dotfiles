@@ -66,7 +66,8 @@ def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], capture:
 class PkgState:
     found: Found  # manager and package as mise reports them; locks.installed_on keys them
     state: PkgStateName
-    installed: str | None  # `installed_version` verbatim: the string a pin must equal (S7)
+    installed: bool
+    version: str | None  # `installed_version` verbatim, the string a pin must equal (S7); None when there is no such string
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +95,10 @@ Bump = tuple[str, ...] | Literal["all"] | None
 
 # "mise ERROR winget install jqlang.jq failed with exit code: 0x8a150017" [S:winget.rs:188-189]
 _FAILED = re.compile(r"\b([a-z][a-z0-9-]*) install (\S+) failed with ", re.MULTILINE)
+
+# winget lists an installed entry that has no manifest version (Microsoft.WindowsSDK.10.0.28000) as `<`, `> 1.2` or
+# `Unknown`, and mise passes that on as `installed_version`: installed, but no version a pin could name.
+_NO_VERSION = re.compile(r"[<>].*|unknown", re.IGNORECASE)
 
 
 def config_dir(home: Path, environ: Mapping[str, str]) -> Path:
@@ -190,11 +195,13 @@ class Mise:
     def packages_status(self) -> tuple[PkgState, ...]:
         """`{manager: {available, packages: [{package, requested_version, desired_state, state, installed_version}]}}`."""
         raw = self._json(["bootstrap", "packages", "status", "--json"])
-        return tuple(
-            PkgState(Found(_kind(manager), PkgId(p["package"])), p["state"], p["installed_version"] or None)
-            for manager, body in raw.items()
-            for p in body["packages"]
-        )
+        states: list[PkgState] = []
+        for manager, body in raw.items():
+            for p in body["packages"]:
+                have = str(p["installed_version"] or "")
+                version = None if not have or _NO_VERSION.fullmatch(have) else have
+                states.append(PkgState(Found(_kind(manager), PkgId(p["package"])), p["state"], bool(have), version))
+        return tuple(states)
 
     def packages_apply(self, *, dry_run: bool = False) -> Applied:
         """winget stops its batch at the first failed package (S8), and only mise's error line names it."""

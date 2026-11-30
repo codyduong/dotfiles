@@ -279,6 +279,32 @@ def test_apply_adopts_what_is_installed_retries_a_gone_pin_and_records_first_sig
     assert (config / "mise.lock").read_bytes() == (machine.repo / "env" / "mise.lock").read_bytes()
 
 
+@pytest.mark.parametrize("listed", ["<", "> 24.0", "Unknown"])
+def test_a_package_winget_lists_with_no_version_is_adopted_and_never_recorded(
+    machine: Machine, capsys: pytest.CaptureFixture[str], listed: str
+) -> None:
+    machine.mise.winget["7zip.7zip"] = listed
+    code, out, err = run_apply(machine, capsys)
+    assert out == PLAN.format(suffix=":") + (
+        "host packages: winget:7zip.7zip is installed, but its manager reports no version: adopted; env/host.lock records none\n"
+        "host packages: mise bootstrap packages apply\n"
+        "host packages: the pinned version of winget:GnuPG.GnuPG did not install; asking again\n"
+        "host packages: mise bootstrap packages apply\n"
+        "native: psgallery:posh-git 1.1.0: installed\n"
+        "tools: mise install --locked\n"
+        "script mise-shims-path: satisfied\n"
+        "script meslo-font: done\n"
+    )
+    assert (code, err) == (Exit.OK, WITHHELD)
+    assert machine.mise.winget["7zip.7zip"] == listed
+    assert machine.git("status", "--porcelain") == ""
+    assert status(machine.context(), machine.runner(), machine.managers()) is Exit.ACTIONABLE
+    assert capsys.readouterr().out == (
+        "Status of 1ff435 (windows), host-lock mode new-installs:\n"
+        "  missing    winget:GnuPG.GnuPG (2.5.24)\n"
+    )
+
+
 def test_after_apply_status_agrees_and_a_rerun_changes_nothing(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     run_apply(machine, capsys)
     fragment = (machine.home / ".config" / "mise" / FRAGMENT).read_bytes()

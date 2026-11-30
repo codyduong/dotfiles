@@ -233,11 +233,11 @@ def _probe(ctx: Context, mise: Mise, managers: Managers, desired: Desired) -> di
     packages its config names, so the probe stages a fragment that names each one at `latest`."""
     latest: dict[LockKey, Request] = {lock_key(pkg, ctx.host): Latest("no-entry") for _, pkg in host_packages(desired)}
     probe = compile_machine(desired, ctx.host, latest, ctx.cfg.plugins)
-    rows = _native_rows(desired, managers)
+    rows: list[tuple[Found, str | None]] = [*_native_rows(desired, managers)]
     if probe.packages:
         with tempfile.TemporaryDirectory(prefix="ireru-probe-") as tmp:
             write_atomic(Path(tmp) / FRAGMENT, render_machine(probe, min_mise=ctx.cfg.mise, selection_label="probe"))
-            rows += [(s.found, s.installed) for s in mise.staged(Path(tmp)).packages_status() if s.installed]
+            rows += [(s.found, s.version) for s in mise.staged(Path(tmp)).packages_status() if s.installed]
     return installed_on(desired, ctx.host, rows, _unordered)
 
 
@@ -270,6 +270,8 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
     installed = _probe(ctx, mise, managers, desired)
     plan = _plan(ctx, desired, ctx.lock, installed)
     _print_plan(ctx, plan, dry_run=dry_run)
+    for key in sorted(k for k, v in installed.items() if v.version is None):
+        print(f"host packages: {key} is installed, but its manager reports no version: adopted; env/host.lock records none")
     tracked_lock = ctx.env_dir / "mise.lock"
     if plan.compiled.tools and not tracked_lock.exists():
         print("error: env/mise.lock is missing: run `ireru lock` first", file=sys.stderr)
