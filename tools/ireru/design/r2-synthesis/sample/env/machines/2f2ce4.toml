@@ -1,0 +1,7 @@
+# env/machines/2f2ce4.toml: OPTIONAL tracked selection for the machine whose code is 2f2ce4 (open question 2).
+# Same format as the local ~/.config/ireru/selection.toml. If this file exists for this machine, it is the selection.
+label = "desktop"
+presets = ["personal"]
+add = ["group:3d-printing"]
+skip = ["zig"]
+lock_mode = "exact"

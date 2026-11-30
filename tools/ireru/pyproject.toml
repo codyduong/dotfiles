@@ -1,0 +1,20 @@
+[project]
+name = "ireru"
+version = "0.0.0"
+requires-python = ">=3.11"          # tomllib, StrEnum, typing.assert_never
+dependencies = []                   # none, deliberately: nothing to build on Termux, nothing to fetch from PyPI at run time
+
+[dependency-groups]
+dev = ["mypy", "pytest"]            # CI and dev machines only. Unpinned: there is no uv.lock yet
+
+[tool.mypy]
+python_version = "3.11"
+strict = true                       # the checks `--strict` enables can grow between mypy releases
+warn_unreachable = true             # not part of --strict
+enable_error_code = ["redundant-expr", "truthy-bool", "ignore-without-code", "possibly-undefined", "explicit-override"]
+files = ["src", "tests", "run.py"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

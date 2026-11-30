@@ -1,7 +1,0 @@
-# env/machines/5c4051.toml: OPTIONAL tracked selection for the machine whose code is 5c4051 (open question 2).
-# Same format as the local ~/.config/tool/selection.toml. If this file exists for this machine, it is the selection.
-label = "desktop"
-presets = ["personal"]
-add = ["group:3d-printing"]
-skip = ["zig"]
-lock_mode = "exact"
