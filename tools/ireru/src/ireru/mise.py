@@ -108,7 +108,7 @@ _FAILED = re.compile(r"\b([a-z][a-z0-9-]*) install (\S+) failed with exit code: 
 _VERSION_GONE = {"winget": "0x8a150017"}
 
 
-def config_dir(home: Path, environ: Mapping[str, str]) -> Path:
+def _config_dir(home: Path, environ: Mapping[str, str]) -> Path:
     """Where mise reads global config: $MISE_CONFIG_DIR, else $XDG_CONFIG_HOME/mise, else ~/.config/mise
     [S:crates/mise-util/src/env.rs:88-144]."""
     if "MISE_CONFIG_DIR" in environ:
@@ -116,7 +116,7 @@ def config_dir(home: Path, environ: Mapping[str, str]) -> Path:
     return Path(environ.get("XDG_CONFIG_HOME") or home / ".config") / "mise"
 
 
-def exe_path(home: Path, environ: Mapping[str, str], *, termux: bool) -> Path:
+def _exe_path(home: Path, environ: Mapping[str, str], *, termux: bool) -> Path:
     """The mise stage0 installed: ~/.local/bin, or Termux's `pkg` one. $IRERU_MISE names another, as $IRERU_HOME names
     another checkout."""
     if "IRERU_MISE" in environ:
@@ -124,6 +124,10 @@ def exe_path(home: Path, environ: Mapping[str, str], *, termux: bool) -> Path:
     if termux:
         return Path(environ["PREFIX"]) / "bin" / "mise"
     return home / ".local" / "bin" / ("mise.exe" if sys.platform == "win32" else "mise")
+
+
+def _flag(dry_run: bool) -> list[str]:
+    return ["--dry-run"] if dry_run else []
 
 
 def _kind(manager: str) -> Kind | PluginKind:
@@ -138,6 +142,17 @@ class Mise:
         """`exe` is an absolute path, never looked up on PATH: an older mise may come first there. `cwd` is neutral:
         no mise config sits in it or above it."""
         self.exe, self.config_dir, self.cwd, self._run = exe, config_dir, cwd, run
+
+    @classmethod
+    def discover(cls, home: Path, environ: Mapping[str, str], *, termux: bool) -> Mise:
+        """The mise stage0 installed, reading the global config dir, run from ~/.cache/ireru, where no project config
+        is."""
+        exe = _exe_path(home, environ, termux=termux)
+        if not exe.is_file():
+            raise MiseError(f"no mise at {exe}: stage0 installs the pinned one there (or set IRERU_MISE)")
+        cwd = home / ".cache" / "ireru"
+        cwd.mkdir(parents=True, exist_ok=True)
+        return cls(exe, _config_dir(home, environ), cwd)
 
     def staged(self, config_dir: Path) -> Mise:
         """The same mise reading another config dir. Dry runs and probes stage their config there."""
@@ -169,7 +184,7 @@ class Mise:
     def install_locked(self, *, dry_run: bool = False) -> int:
         """Exit 1 when any tool failed; the others are installed anyway (S3). Plain `mise install` would prune the
         deployed superset lock (S3), so it is never run."""
-        args = ["install", "--locked", *(["--dry-run"] if dry_run else [])]
+        args = ["install", "--locked", *_flag(dry_run)]
         return self._call(args, capture=False, env={"MISE_LOCKED": "1"}).code
 
     def ls_global(self, *, missing: bool = False) -> tuple[ToolRow, ...]:
@@ -183,11 +198,7 @@ class Mise:
 
     def lock(self, universe_dir: Path, platforms: Sequence[str], *, bump: Bump = None, dry_run: bool = False) -> tuple[LockChange, ...]:
         """Project scope in the universe dir, trusted for this process only (S2). `[]` when no version changed."""
-        args = ["lock", "--platform", ",".join(platforms), "--json"]
-        if bump is not None:
-            args.append("--bump")
-        if dry_run:
-            args.append("--dry-run")
+        args = ["lock", "--platform", ",".join(platforms), "--json", *(["--bump"] if bump is not None else []), *_flag(dry_run)]
         if isinstance(bump, tuple):
             args.extend(bump)
         raw = self._json(args, cwd=universe_dir, env={"MISE_TRUSTED_CONFIG_PATHS": str(universe_dir)})
@@ -206,13 +217,12 @@ class Mise:
         for manager, body in raw.items():
             for p in body["packages"]:
                 have = str(p["installed_version"] or "")
-                version = have or None
-                states.append(PkgState(Found(_kind(manager), PkgId(p["package"])), p["state"], bool(have), version))
+                states.append(PkgState(Found(_kind(manager), PkgId(p["package"])), p["state"], bool(have), have or None))
         return tuple(states)
 
     def packages_apply(self, *, dry_run: bool = False) -> Applied:
         """winget stops its batch at the first failed package (S8), and only mise's error line names it."""
-        ran = self._call(["bootstrap", "packages", "apply", "--yes", *(["--dry-run"] if dry_run else [])], capture=False)
+        ran = self._call(["bootstrap", "packages", "apply", "--yes", *_flag(dry_run)], capture=False)
         if ran.code == 0:
             return Applied(0, ())
         failed = (Failed(Found(_kind(m), PkgId(p)), c, c.lower() == _VERSION_GONE.get(m)) for m, p, c in _FAILED.findall(ran.err))
@@ -220,7 +230,7 @@ class Mise:
 
     def packages_upgrade(self, keys: Sequence[str], *, dry_run: bool = False) -> int:
         """No keys: every configured package that is installed."""
-        return self._call(["bootstrap", "packages", "upgrade", "--yes", *(["--dry-run"] if dry_run else []), *keys], capture=False).code
+        return self._call(["bootstrap", "packages", "upgrade", "--yes", *_flag(dry_run), *keys], capture=False).code
 
     # ---- misc -----------------------------------------------------------------------------------
 

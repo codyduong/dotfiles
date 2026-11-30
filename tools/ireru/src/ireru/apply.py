@@ -75,8 +75,7 @@ from .locks import (
     unoffered_policies,
     unversioned,
 )
-from .mise import LockChange, Mise, MiseError, exe_path
-from .mise import config_dir as mise_config_dir
+from .mise import LockChange, Mise
 from .model import (
     Catalog,
     Desired,
@@ -188,13 +187,7 @@ def compile_text(ctx: Context, host: Host | None = None) -> str:
 
 
 def open_mise(ctx: Context) -> Mise:
-    """The mise stage0 installed, reading the global config dir, run from ~/.cache/ireru, where no project config is."""
-    cwd = ctx.home / ".cache" / "ireru"
-    cwd.mkdir(parents=True, exist_ok=True)
-    exe = exe_path(ctx.home, os.environ, termux=ctx.host.family is Family.TERMUX)
-    if not exe.is_file():
-        raise MiseError(f"no mise at {exe}: stage0 installs the pinned one there (or set IRERU_MISE)")
-    return Mise(exe, mise_config_dir(ctx.home, os.environ), cwd)
+    return Mise.discover(ctx.home, os.environ, termux=ctx.host.family is Family.TERMUX)
 
 
 REBOOT = 3010  # a script's `run` exit code: done, but a reboot finishes it
