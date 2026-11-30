@@ -113,7 +113,10 @@ The cause is not known.
    `%LOCALAPPDATA%\mise\installs` and `\i`.
    Never run `mise install` with a test `MISE_INSTALLS_DIR`: it reshims the shared shims directory from that folder
    (it emptied it once on aae427; `mise reshim` restored it). M7 is done.
-5. Run stage0 on a fresh Windows machine or VM.
+5. Run stage0 on a fresh Windows machine or VM. Expect the `msys2` script to fail there: it needs `C:\msys64`, which
+   install.ps1 used to create, and nothing in the catalog creates it. `msys2-base` only unpacks the archive into
+   mise's own folder. Either add `winget:MSYS2.MSYS2` (which `env/scripts/msys2/run.ps1` already names) or have a
+   script seed `C:\msys64` from that archive.
 
 On aae427, `~/.local/bin/ireru.cmd` and `~/.config/ireru/home` point at this worktree; repoint both at `~/dotfiles`
 after the merge.
