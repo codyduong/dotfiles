@@ -83,7 +83,7 @@
       "workspaces": [
         {
           "name": "1",
-          "layout": "Rows",
+          "layout": "HorizontalStack",
           "layout_rules": {},
           "initial_workspace_rules": [
             {
