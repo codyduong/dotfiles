@@ -646,14 +646,16 @@ def upgrade(ctx: Context, mise: Mise, managers: Managers, targets: Sequence[str]
         else:
             movable.append(p)
     problems: list[str] = []
-    hosted = [lock_key(p, ctx.host) for p in movable if p.info.route is not Route.NATIVE]
+    hosted = [p for p in movable if p.info.route is not Route.NATIVE]
     if hosted:
         installed = _probe(ctx, mise, managers, desired)
-        requests = {k: Latest("installed") if k in hosted else r for k, r in _plan(ctx, desired, ctx.lock, installed).requests.items()}
+        keys = {lock_key(p, ctx.host) for p in hosted}
+        requests = {k: Latest("installed") if k in keys else r for k, r in _plan(ctx, desired, ctx.lock, installed).requests.items()}
         compiled = compile_machine(desired, ctx.host, requests, ctx.cfg.plugins)
         write_atomic(mise.config_dir / FRAGMENT, render_machine(compiled, min_mise=ctx.cfg.mise, selection_label=selection_label(ctx.selection)))
-        print("host packages: mise bootstrap packages upgrade " + " ".join(hosted))
-        if (code := mise.packages_upgrade(hosted)) != 0:
+        names = [f"{p.kind}:{p.id}" for p in hosted]  # mise's own key: a lock key may carry a release (`@ubuntu-24.04`)
+        print("host packages: mise bootstrap packages upgrade " + " ".join(names))
+        if (code := mise.packages_upgrade(names)) != 0:
             problems.append(f"host packages: `mise bootstrap packages upgrade` exited {code}")
     for p in movable:
         if p.info.route is Route.NATIVE and isinstance(p.kind, Kind):

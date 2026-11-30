@@ -527,6 +527,16 @@ def test_upgrade_bumps_tools_and_records_upgraded_host_versions(machine: Machine
     assert machine.mise.winget["Git.Git"] == "2.56.0"
 
 
+def test_upgrade_names_a_release_bound_package_to_mise_without_its_release(
+    machine: Machine, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ireru.apply.platform.system", lambda: "Linux")
+    monkeypatch.setattr("ireru.apply.platform.freedesktop_os_release", lambda: {"ID": "ubuntu", "ID_LIKE": "debian", "VERSION_ID": "24.04"})
+    assert upgrade(machine.context(), machine.runner(), machine.managers(), ["git"]) is Exit.OK
+    assert "host packages: mise bootstrap packages upgrade apt:git\n" in capsys.readouterr().out
+    assert machine.mise.calls == ["bootstrap packages upgrade --yes apt:git"]
+
+
 def test_run_process_echoes_stderr_and_keeps_it(capfd: pytest.CaptureFixture[str]) -> None:
     script = "import sys; sys.stdout.buffer.write(b'out\\n'); print('mise ERROR winget install X failed with', file=sys.stderr); sys.exit(1)"
     ran = run_process([sys.executable, "-c", script], Path.cwd(), dict(os.environ), False)
