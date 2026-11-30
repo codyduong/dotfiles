@@ -313,7 +313,7 @@ Commands run (only `mise.py` knows these):
 |---|---|---|
 | `mise install --locked` (`MISE_LOCKED=1`) | tools phase | The lockfile quick start [D:dev-tools/mise-lock.md "Quick start"]; "fails instead of resolving a version when the lockfile has no matching entry" |
 | `mise lock [--platform P,..] [--bump T..] [--dry-run --json] [--check]`, project scope in the universe dir | the one tracked lock; upgrade candidates; CI gate | Documented flags [D:cli/lock.md]. Compatibility is promised: "mise keeps an existing lockfile at its format version during normal updates, so collaborators on an older mise can still read it" (`--upgrade`). Platform `android-arm64` is valid [S:crates/mise-util/src/platform.rs:76-82] |
-| `mise ls --missing --json` | `status` for tools | Old, widely used command [D:cli/ls.md]. Spike S5 for field names |
+| `mise ls --global --json [--missing]`, from a neutral cwd | `status` for tools, overrides and hand installs | Old, widely used command [D:cli/ls.md]. Spike S5 for field names; a project config in the cwd shadows global requests (S5) |
 | `mise bootstrap packages status --json`, `apply --yes [--dry-run]`, `upgrade --yes [manager:pkg..]` | host packages | The youngest piece and the only medium-risk one, so it is a single class (`Mise.packages_*`) and a native executor per manager is the stated fallback. The JSON shape is read from source [S:src/cli/system/status.rs:55-150]: `{manager: {available, packages: [{package, requested_version, desired_state, state, installed_version}]}}` |
 | `mise exec -- cmd`, `mise --version`, `mise self-update <v> --yes` | scripts under mise PATH; pin enforcement | Old commands [D:cli/self-update.md] |
 | env `MISE_LOCKED`, `MISE_TRUSTED_CONFIG_PATHS` | the above | Documented env vars [D:configuration/environment-variables.md:87] |
@@ -352,7 +352,7 @@ Per-manager behavior (docs cited are mise's own pages for each manager):
 | Manager | Pin class | Lock key | New install (a) | Exact (b) | When the pin cannot be installed |
 |---|---|---|---|---|---|
 | mise tools | n/a | `mise.lock` (mise's) | locked version, always | same | aqua/github/http record URL + checksum; npm/pypi version + dep graph; cargo, go, gem, dotnet, rust, gcloud (vfox): version or URL only [mise-lock.md "Backend support"; mig-dev] |
-| **winget** (also scoop, choco) | PRUNABLE | `winget:<Id>` | `--version <v>` [D:winget.md] | pin; a downgrade over a newer install is Spike S9 | `apply` re-probes, retries that key as `latest`, row `degraded` (a). (b): row `unsatisfiable`, continue, exit 3. winget-pkgs pruned 32 of 134 versions; the vendor re-uploading a rolling URL (hash mismatch) fails the same way |
+| **winget** (also scoop, choco) | PRUNABLE | `winget:<Id>` | `--version <v>` [D:winget.md] | pin; a downgrade over a newer install is Spike S9 | winget stops its batch at the first pin it cannot find, and mise's error line names it (S8). `apply` asks for that key again under its `unoffered` policy (skip: withheld, a warning; latest: row `degraded` (a) or `unsatisfiable` (b), exit 3) and reruns the batch. winget-pkgs pruned 32 of 134 versions; the vendor re-uploading a rolling URL (hash mismatch) fails the same way |
 | **apt, dnf** (zypper, apk) | RELEASE_BOUND | `apt:git@ubuntu-24.04` | `name=version` / `name-version` | same-release entry only; a machine on a release with no entry installs latest and records it | same as winget. Entries age out as the repo moves; the lock is a per-release record, not a promise |
 | **pacman, aur** | ROLLING | `pacman:git` | latest | latest; status says `unenforceable` | mise itself skips pins on these with a warning [pacman.md "Version pins"]; we never emit one |
 | **brew, brew-cask, flatpak** | ROLLING | `brew:git` | latest | same | "bottles only for a formula's current version" [brew.md]; the `@17` in `postgresql@17` is part of the *id*, which the catalog already holds |
@@ -938,6 +938,52 @@ before "Where mode (a)/(b) is configured", the "Files: one owner each" table and
     out the selection path again (`selection_path`) once the code is known, before it reads or writes a selection.
   - Not done: the macOS and Linux reads are still unrun on real systems.
 
+## Engine build (2026-11-30)
+
+`mise.py` and the verbs `apply`, `status`, `lock` and `upgrade` are built on branch `ireru-engine`. Where the build
+departs from the sections above, this section wins.
+
+- **Spike fixes.** A version list with options renders as one inline table per version (S1 defect 1). `parse_catalog`
+  refuses a `github:` or `http:` tool under a key that more than one mise OS reaches (`any`, `unix`; `linux` is one OS),
+  because `mise lock` gives such a tool one asset for every platform (S1 defect 2). Scripts run in catalog order;
+  `wsl-platform` now precedes `wsl`.
+- **The probe.** mise reports only the packages its config names, so `apply`, `status`, `lock --accept` and `upgrade` read
+  installed versions through a fragment staged in a temp config dir that names every host package at `latest`. Installed
+  rows read `installed` and are adopted. `apply --dry-run` stages its whole config there too and writes nothing under
+  `~/.config/mise`.
+- **A pin that will not install.** Graft 1's probe-before-pin (`winget show`) is not built. `apply` applies the batch; when
+  mise names a failed package (`winget install <Id> failed`, S8), that key goes to the `unoffered` policy through
+  `probe_before_pin` and the batch reruns. Each round adds a key or stops. A failure mise does not name (an apt batch) is
+  an error, not a retry. The final fragment is rendered without the failed set, so it equals what `status` compiles, and
+  `status` shows such a package `missing` with its pin until the lock is fixed.
+- **Always locked.** `install --locked` and `exec` run with `MISE_LOCKED=1`; `exec` also with `MISE_EXEC_AUTO_INSTALL=0`.
+  A plain `mise install`, `mise use -g` or `mise upgrade` prunes the deployed lock (S3): `status` reports it `stale` and
+  the next `apply` rewrites it. `mise lock` runs without `MISE_LOCKED`, which only makes it warn.
+- **Tool order.** One `install --locked` suffices: mise installs `rust` before `cargo:` tools and skips them when rust
+  fails ("Skipped due to failed dependency", observed with an isolated home; source: `ToolDeps`, cargo's
+  `get_dependencies` is `["rust"]`).
+- **Scripts.** `test` then `run` then `test`, under `mise exec`, from `env/scripts/<id>/{test,run}.ps1` on Windows (pwsh)
+  or `.sh` elsewhere. Exit 3010 from `run` is done-pending-reboot. PATH is refreshed from the registry before each script.
+- **Which mise.** `~/.local/bin/mise[.exe]` (stage0), Termux's `$PREFIX/bin/mise`, or `$IRERU_MISE`. Every call names
+  `MISE_CONFIG_DIR` (`$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `~/.config/mise`) and runs from
+  `~/.cache/ireru`.
+- **Hand installs.** `status` flags mise tools requested outside the fragment: `override` (also selected; config.toml wins,
+  S4) and `hand` (not selected). Neither makes the exit actionable. Host packages installed by hand are not listed yet.
+- **Not built.** The `Apply? [y/N]` prompt and the end-of-apply `offer`; manager version ordering (every installed version
+  that is not the target is `ahead-of-lock`).
+- **`ireru lock` on the real catalog** (isolated mise home, 2026-11-30). With `android-arm64`, `mise lock` stopped at core
+  `bun` (no Android asset, 404) and wrote nothing, so the platform is out of `[lock] platforms` until S6. Without it, all 82
+  tools locked. `lock --check` then reports 5 problems: `yarn` has no URL on any platform, so
+  `install --locked` cannot install it, and `pipx:poetry` has no dependency graph until mise sees uv >= 0.12.10.
+- **`ireru apply --dry-run` on the real catalog** (preset `personal`, same isolated mise home, the real winget). The probe
+  adopted 52 installed winget packages; mise would install 2. Open findings:
+  - `npm:` (and `pypi`) tools keep a dependency-graph sidecar beside the lock (`.mise/locks/<tool>/<version>/`).
+    `apply` copies only `mise.lock`, so `install --locked` fails for `npm:@yaakapp/cli`. Deploying the sidecar breaks
+    "exactly two paths under `~/.config/mise`", so it needs a decision: allow `.mise/locks/` as a third path (and track
+    `env/.mise/locks/`), or keep npm tools off the catalog.
+  - winget reports `<` as the installed version of `Microsoft.WindowsSDK.10.0.28000` (an ARP entry with no manifest
+    version), and first sightings would record it. Such a string can never be pinned.
+
 ## Open questions and risks
 
 Questions (the user's answer is the resolution):
@@ -967,7 +1013,8 @@ Spikes (none run; each names what it unblocks):
 - **S1** Universe lock end to end: project-scope `mise lock --platform windows-x64,macos-arm64,linux-x64,android-arm64` in a
   scratch dir whose `[tools]` carry `os` filters yields entries only where the filter allows, and fails nowhere. Source and
   docs support it ("a tool that does not support one of [the platforms] fails the check unless its `os` option excludes that
-  platform" [D:mise-lock.md "Checking the lockfile"]; `android` is a valid platform OS [S:platform.rs:79]; a changelog fix
+  platform" [D:mise-lock.md "Checking the lockfile"]; S1 found this true for aqua only, so `parse_catalog` makes the OS key
+  the guard for `github:` and `http:` sources; `android` is a valid platform OS [S:platform.rs:79]; a changelog fix
   skips the not-in-lockfile warning for tools excluded by `os`, #15848). Unverified end to end. Everything rides on it.
 - **S2** `MISE_TRUSTED_CONFIG_PATHS` (or `mise trust`) lets the scratch project load, and that project-scope lock ignores the
   user's global tools (the scratch dir is outside any checkout so no parent `mise.toml` can join it).
@@ -1001,7 +1048,6 @@ Risks:
 
 ## Next implementation step
 
-The pure core at `tools/ireru/` is built and type-checked (mypy strict), and identity is frozen. Next: write a plan doc
-for the install step for the user to approve. That step means spikes S1 to S3 in a throwaway profile (the universe lock is
-the load-bearing mise interaction), then filling `mise.py` and `apply.apply` against the golden files. Spikes need the
-user's approval. Where things stand day to day lives in `tools/ireru/HANDOFF.md`.
+The engine is built (see "Engine build"). Next: merge `ireru-engine` with the parallel branch, run M2 and M3 on this
+machine (`ireru lock`, `ireru init`, `ireru apply --dry-run`, then `apply`). Where things stand day to day lives in
+`tools/ireru/HANDOFF.md`.

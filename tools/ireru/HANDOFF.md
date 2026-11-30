@@ -15,9 +15,15 @@ rationale live there and in commit messages, not in a separate decision log.
 - **Built:** the pure core (catalog parse, selection, compile to a mise conf.d fragment and a universe config, host-lock
   decisions, machine identity). Identity is frozen: a 6-hex keyed hash of the OS machine ID, or a random code where there
   is none, with tracked files at `env/machines/<code>.toml`.
-- **Not built:** anything that touches the machine. `mise.py`, `native.py`, `deploy.py`, `registry.py`, `apply.apply` and
-  the interactive verbs (`use`, `skip`, `offer`, and `init` after it stores and prints the machine code) are stubs that raise `NotImplementedError`. Nothing has been
-  installed. No spike has run.
+- **Spikes:** S1 to S5, S7 and S8 ran on 2026-11-30 (`design/spikes.md`).
+- **Engine (branch `ireru-engine`, worktree `~/dotfiles-ireru-engine`):** `mise.py` and the verbs `apply`, `status`,
+  `lock` and `upgrade` are built against a fake mise process (`tests/test_engine.py`); design.md "Engine build" lists
+  where they depart from the design. `ireru lock` and `ireru apply --dry-run` ran against the real `env/` with an
+  isolated mise home and a scratch merge of both branches; nothing was installed (findings: design.md "Engine build"). Built in parallel on branch `ireru-edges`: `native.py`, `deploy.py` and the
+  verbs `init`, `use`, `skip`, `offer`. Merging the two conflicts only in apply.py's imports, plus one call: `use` calls
+  `apply(ctx)`, which now takes `open_mise(ctx), MANAGERS`.
+- **Not built:** `registry.py`; the `Apply? [y/N]` prompt and the end-of-apply `offer`; manager version ordering; a
+  hand-install report for host packages.
 
 ## Checks
 
@@ -28,15 +34,18 @@ uv run --no-project --with mypy --with pytest python -m pytest -q
 uv run --no-project --with mypy --with pytest python -m mypy
 ```
 
-Never use plain `uv run`, which creates a `.venv` and `uv.lock`. Last result: 110 passed, 1 skipped; mypy strict clean on
-26 files.
+Never use plain `uv run`, which creates a `.venv` and `uv.lock`. Last result on `ireru-engine`: 125 passed, 1 skipped;
+mypy strict clean on 27 files.
+
+An end-to-end check without touching the machine: point `MISE_CONFIG_DIR`, `MISE_DATA_DIR`, `MISE_CACHE_DIR` and
+`MISE_STATE_DIR` at a scratch dir, `HOME` and `USERPROFILE` at a scratch home that has `AppData/Local` (mise's sigstore
+TUF cache lives there; without it every attested tool fails `mise lock`), `IRERU_HOME` at a checkout and `IRERU_MISE` at
+a mise 2026.11.14, then `uv run --script tools/ireru/run.py lock` and `... apply --dry-run`.
 
 ## Next
 
-1. Write the plan doc for the install step and get the user's approval. It covers spikes S1 to S3 (universe lock end to
-   end, superset lock under `--locked`, request binding), then `mise.py` and `apply.apply` against the golden files.
-2. Spikes S1 to S13 need the user's approval. The auto-mode classifier has blocked running a downloaded mise, so the user
-   may need to run those steps.
+1. Merge `ireru-engine` and `ireru-edges` (see State), then rerun the checks.
+2. M2 and M3 on this machine: stage0 (or `IRERU_MISE`), `ireru lock`, `ireru init`, `ireru apply --dry-run`, `ireru apply`.
 3. On the first successful apply: remove pyenv-win, then delete `install.ps1` and `windows/winstate/`.
 
 ## Open user decisions
