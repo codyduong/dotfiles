@@ -9,8 +9,7 @@ uv = "0.13.10"
 
 [lock]
 # mise lock platforms: every OS/arch some machine of yours runs. One tracked env/mise.lock serves them all.
-# `android-arm64` is left out until Spike S6 settles which `any` tools build for Android: `mise lock` stops at the first
-# one that has no Android asset (core `bun` 404s there), so with it no lock is written at all.
+# No android-arm64 until Spike S6: `mise lock` writes nothing when an `any` tool has no Android asset (core bun 404s).
 platforms = ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64"]
 
 [host_lock]
