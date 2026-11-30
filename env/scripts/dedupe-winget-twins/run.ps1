@@ -7,11 +7,7 @@
 param([string]$Ids)  # comma-separated: -File passes one string, never an array
 $ErrorActionPreference = 'Stop'
 if (-not $PSBoundParameters.ContainsKey('Ids')) {
-    $twins = [ordered]@{
-        'sharkdp.bat' = 'bat'; 'dandavison.delta' = 'delta'; 'sharkdp.fd' = 'fd'; 'junegunn.fzf' = 'fzf'; 'GitHub.cli' = 'gh'
-        'jqlang.jq' = 'jq'; 'BurntSushi.ripgrep.MSVC' = 'rg'; 'sxyazi.yazi' = 'yazi'; 'ajeetdsouza.zoxide' = 'zoxide'
-        'GoLang.Go' = 'go'; 'OpenJS.NodeJS.20' = 'node'
-    }
+    $twins = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'twins.psd1')
     $mise = (Get-Command mise -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $covered = @()
     foreach ($id in $twins.Keys) {
