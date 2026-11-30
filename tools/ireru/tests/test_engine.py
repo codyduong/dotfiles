@@ -368,6 +368,17 @@ def test_a_pin_that_fails_for_another_reason_is_an_error_not_a_gone_version(
     assert "Microsoft.PowerShell" not in machine.mise.winget
 
 
+def test_apply_reports_a_dotfile_it_could_not_place(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
+    for root in ("shared/home", "windows/.files/%USERPROFILE%", "windows/.files/%LOCALAPPDATA%", "windows/.files/%APPDATA%"):
+        (machine.repo / root).mkdir(parents=True)
+    (machine.repo / "shared" / "home" / ".gitconfig").write_text("[user]\n", encoding="utf-8")
+    (machine.home / ".gitconfig").mkdir()  # a directory where the file goes
+    (machine.home / ".config" / "ireru" / "selection.toml").write_text(SELECTION.replace('"git", ', '"git", "dotfiles", '), encoding="utf-8")
+    code, out, _ = run_apply(machine, capsys)
+    assert code is Exit.OK
+    assert "\ndotfiles: 0 copied, 0 linked, 0 unchanged\n  blocked  ~/.gitconfig  (kept; not a file this deploy may replace)\n" in out
+
+
 def test_dry_run_writes_nothing_and_says_what_would_happen(machine: Machine, capsys: pytest.CaptureFixture[str]) -> None:
     code, out, err = run_apply(machine, capsys, dry_run=True)
     assert out == PLAN.format(suffix=", dry run:") + (

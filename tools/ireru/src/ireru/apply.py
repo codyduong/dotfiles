@@ -31,7 +31,7 @@ from .compile import (
     render_universe,
     selection_label,
 )
-from .deploy import deploy
+from .deploy import deploy, summary
 from .host import Family, Host, host_from, universe_hosts
 from .identity import MachineCode, derive
 from .kinds import Kind, PluginKind, Route
@@ -300,9 +300,7 @@ def apply(ctx: Context, mise: Mise, managers: Managers, *, dry_run: bool = False
                 problems.append(f"tools: `mise install --locked` exited {code}")
     if plan.compiled.deploy:
         report = deploy(plan.compiled.deploy, ctx.repo, ctx.home, ctx.state_dir / "deployed.json", dry_run=dry_run)
-        print(f"dotfiles: {report.linked} linked, {report.copied} copied, {report.unchanged} unchanged")
-        for path in report.edited_here:
-            print(f"dotfiles: kept {path}: edited on this machine (copy it into the checkout to keep it)")
+        print("\n".join(summary(report, ctx.home)))
     _scripts(ctx, mise, plan.compiled.scripts, problems, run=not dry_run)
     if dry_run:
         if seen := _first_sightings(ctx, desired, installed):
