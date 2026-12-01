@@ -125,7 +125,7 @@ function Add-TvLog([string]$line) {
   Add-Content -Path $LogPath -Value "$(Get-Date -Format s) $line"
 }
 
-function Get-NowSeconds { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Get-UnixTime { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
 # lastSwitch: when the watchdog last switched (Unix seconds). hold: a switch didn't hold, so it stopped switching. On
 # disk, because a driver crash can end in a logoff or reboot, and a fresh process must not start the loop again.
@@ -160,7 +160,7 @@ function Invoke-TvCheck {
   if ($state.Kind -eq $script:lastKind) { return }
   $script:lastKind = $state.Kind
   Add-TvLog "$($state.Kind): $($state.Detail)"
-  $now = Get-NowSeconds
+  $now = Get-UnixTime
   $settle = $SettleMinutes * 60
   $memory = Get-TvMemory
   # this check ends the stretch at the top rate that began when the TV last reached it
