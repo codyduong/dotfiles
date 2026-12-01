@@ -30,6 +30,8 @@ local config = {
 	max_fps = 120,
 	-- also how late a tab title marquee step can land
 	status_update_interval = 20,
+	-- agents ring the bell to colour their tab (the bell event); no Windows ding as well
+	audible_bell = "Disabled",
 	switch_to_last_active_tab_when_closing_tab = true,
 	tab_and_split_indices_are_zero_based = true,
 	tab_bar_at_bottom = true,
