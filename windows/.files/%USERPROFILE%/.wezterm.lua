@@ -598,10 +598,12 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 		attentionStyle = ATTENTION[agent.state]
 		local agentPane = wezterm.mux.get_pane(agent.pane_id)
 		local goal = agentPane and shorthand(agentPane:get_title()) or shorthand(tab_title(tab))
+		-- a plain bell, or a reply without a Tab field, has no next action to show
+		local tail = agent.text ~= "" and " ▸ " .. agent.text or ""
 		if hover then
-			title = goal .. " ▸ " .. agent.text
+			title = goal .. tail
 		else
-			title = fit_goal(goal, " ▸ " .. agent.text, width)
+			title = fit_goal(goal, tail, width)
 		end
 	else
 		title = shorthand(title)
@@ -856,8 +858,10 @@ wezterm.on("update-right-status", function(window, pane)
 	window:set_right_status(wezterm.format(cells))
 end)
 
--- the hooks mark a pane "working" again when Claude resumes (UserPromptSubmit, PostToolUse). They run async, so they
--- can't ring the bell: look at the marked panes' state files instead, twice a second at most
+-- the hooks mark a pane "working" again when Claude resumes (UserPromptSubmit, PostToolUse, SessionEnd), with the
+-- hook's start time on the second line. They run async, so they can't ring the bell: look at the marked panes' state
+-- files instead, twice a second at most. A "working" that started before the mark is a late hook from the previous
+-- turn, not a resume, so it only gets deleted.
 local workingCheckedAt = 0
 local function clear_working()
 	local now = now_ms()
@@ -867,16 +871,23 @@ local function clear_working()
 	workingCheckedAt = now
 	local cleared = false
 	for paneId, marked in pairs(paneAttention) do
-		if marked.agent then
+		if wezterm.mux.get_pane(paneId) == nil then
+			-- there is no pane-closed event to clear a closed pane's entry
+			paneAttention[paneId] = nil
+			cleared = true
+		elseif marked.agent then
 			local path = ATTENTION_DIR .. paneId
 			local file = io.open(path)
 			if file ~= nil then
 				local state = file:read("l")
+				local startedAt = tonumber(file:read("l") or "") or 0
 				file:close()
 				if state == "working" then
 					os.remove(path)
-					paneAttention[paneId] = nil
-					cleared = true
+					if startedAt >= marked.at then
+						paneAttention[paneId] = nil
+						cleared = true
+					end
 				end
 			end
 		end
@@ -885,8 +896,12 @@ local function clear_working()
 end
 
 wezterm.on("update-status", function(window, pane)
-	local cleared = clear_working()
-	if cleared or (window:is_focused() and marquee_due(window)) then
+	if clear_working() then
+		-- the cleared pane can be in any window
+		for _, gui in ipairs(wezterm.gui.gui_windows()) do
+			redraw_tab_bar(gui)
+		end
+	elseif window:is_focused() and marquee_due(window) then
 		redraw_tab_bar(window)
 	end
 end)
@@ -906,22 +921,15 @@ wezterm.on("bell", function(window, pane)
 		file:close()
 		os.remove(path)
 	end
-	if state == "working" then
-		paneAttention[pane:pane_id()] = nil
-	else
-		-- marked even while you look at it: only acting on it (the agent working again) clears an agent's mark
-		paneAttention[pane:pane_id()] = {
-			state = ATTENTION[state] and state or "done",
-			text = shorthand(nextAction),
-			agent = file ~= nil,
-		}
-	end
-	-- a closed pane's entry would otherwise stay: there is no pane-closed event to clear it
-	for paneId in pairs(paneAttention) do
-		if wezterm.mux.get_pane(paneId) == nil then
-			paneAttention[paneId] = nil
-		end
-	end
+	-- "working" never rings the bell, so finding it here means it was left by an earlier resume: a plain bell
+	local agent = file ~= nil and state ~= "working"
+	-- marked even while you look at it: only acting on it (the agent working again) clears an agent's mark
+	paneAttention[pane:pane_id()] = {
+		state = agent and ATTENTION[state] and state or "done",
+		text = agent and shorthand(nextAction) or "",
+		agent = agent,
+		at = now_ms(),
+	}
 	redraw_tab_bar(window)
 end)
 

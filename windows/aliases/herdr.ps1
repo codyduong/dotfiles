@@ -2,7 +2,7 @@
 # keys to herdr, as tmux_entry in .zshrc does for tmux
 function herdr
 {
-  $exe = (Get-Command herdr -CommandType Application | Select-Object -First 1).Source
+  $exe = (Get-Command herdr -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
   Write-Host -NoNewline "`e]1337;SetUserVar=HERDR=MQ==`a"
   try
   {
