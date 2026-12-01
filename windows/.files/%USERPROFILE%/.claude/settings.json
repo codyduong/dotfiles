@@ -41,6 +41,11 @@
       {
         "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh working", "async": true }]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh working" }]
+      }
     ]
   }
 }
