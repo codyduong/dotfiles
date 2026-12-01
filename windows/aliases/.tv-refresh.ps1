@@ -2,7 +2,8 @@
 # which still has the WinRT bridge for toasts that pwsh 7 dropped.
 #
 # The TV advertises a reduced mode list whenever Input Signal Plus or Game Mode turns itself off,
-# and only the TV remote can turn them back on, so that case raises a toast instead of a fix.
+# and only the TV remote can turn them back on, so that case raises a toast instead of a fix. A switch that doesn't
+# hold makes it stop switching (see Invoke-TvCheck), so a mode that crashes the driver can't loop.
 #
 # Logon, wake, a TV power cycle and a TV mode flip all re-send the TV's EDID, which raises
 # DisplaySettingsChanged, so the script sleeps on that event instead of polling. It must run with
@@ -12,7 +13,9 @@
 param(
   [string]$Manufacturer = 'SAM',
   [int]$ExpectedHz = 144,
-  [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'tv-refresh.log')
+  [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'tv-refresh.log'),
+  [string]$StatePath = (Join-Path $env:LOCALAPPDATA 'tv-refresh.state.json'),
+  [int]$SettleMinutes = 10
 )
 
 Add-Type @'
@@ -122,18 +125,68 @@ function Add-TvLog([string]$line) {
   Add-Content -Path $LogPath -Value "$(Get-Date -Format s) $line"
 }
 
+function Get-UnixTime { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+
+# lastSwitch: when the watchdog last switched (Unix seconds). hold: a switch didn't hold, so it stopped switching. On
+# disk, because a driver crash can end in a logoff or reboot, and a fresh process must not start the loop again.
+# No file is a first run. A file that doesn't read as both fields reads as a hold: a crash is what would damage it.
+function Get-TvMemory {
+  if (-not (Test-Path -LiteralPath $StatePath)) { return [pscustomobject]@{ lastSwitch = 0; hold = $false } }
+  try { $saved = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json } catch { $saved = $null }
+  if ($saved -and $saved.hold -is [bool] -and $null -ne ($saved.lastSwitch -as [long])) {
+    return [pscustomobject]@{ lastSwitch = [long]$saved.lastSwitch; hold = $saved.hold }
+  }
+  Add-TvLog "unreadable $StatePath; holding"
+  [pscustomobject]@{ lastSwitch = 0; hold = $true }
+}
+
+# Written beside the file, then moved over it, so a crash mid-write leaves the previous file whole.
+function Set-TvMemory($memory) {
+  $memory | ConvertTo-Json -Compress | Set-Content -LiteralPath "$StatePath.tmp"
+  Move-Item -LiteralPath "$StatePath.tmp" -Destination $StatePath -Force
+}
+
+# A drop below the top rate within SettleMinutes of a switch means the switch didn't hold, from a driver recovering
+# or you lowering the rate; the two look the same. Then the watchdog holds: it stops switching and says so once,
+# because switching again could loop on a mode that crashes the driver. The hold ends at the first display change
+# after the TV has run at the top rate for SettleMinutes, which proves that rate safe (you set it yourself, or the TV
+# got there on its own); so a rate that crashes only later costs one switch per SettleMinutes, not a tight loop. It is
+# time based on purpose: the TV's model code (SAM78BB, SAM7916 with Game Mode off) and brief absences during a driver
+# reset don't mark connections reliably. A clock stepping back can only keep a hold longer.
 $script:lastKind = $null
+$script:okSince = $null
 function Invoke-TvCheck {
   $state = Get-TvState
   if ($state.Kind -eq $script:lastKind) { return }
   $script:lastKind = $state.Kind
   Add-TvLog "$($state.Kind): $($state.Detail)"
+  $now = Get-UnixTime
+  $settle = $SettleMinutes * 60
+  $memory = Get-TvMemory
+  # this check ends the stretch at the top rate that began when the TV last reached it
+  if ($memory.hold -and $null -ne $script:okSince -and $now - $script:okSince -ge $settle) {
+    $memory.hold = $false
+    Add-TvLog "ran $SettleMinutes min at the top rate; switching again when needed"
+  }
+  $script:okSince = if ($state.Kind -eq 'ok') { $now } else { $null }
   if ($state.Kind -eq 'degraded') {
     Show-Toast 'Samsung TV dropped to a lower refresh rate' "It now offers $($state.MaxHz) Hz. Re-enable Input Signal Plus and Game Mode for this HDMI port."
   }
   if ($state.Kind -eq 'below-max') {
-    Add-TvLog "set $($state.MaxHz) Hz -> ChangeDisplaySettingsEx $(Set-TvRefreshRate $state)"
+    if ($memory.hold) {
+      Add-TvLog "holding; not switching"
+    } elseif ($now - $memory.lastSwitch -lt $settle) {
+      $memory.hold = $true
+      Add-TvLog "fell back within $SettleMinutes min of the switch; holding"
+      Show-Toast 'Samsung TV refresh rate fell back' "It dropped to $($state.Saved.dmDisplayFrequency) Hz within $SettleMinutes minutes of switching to $($state.MaxHz) Hz, so the watchdog stopped switching. Set $($state.MaxHz) Hz yourself once it's safe; after $SettleMinutes minutes there, it switches again when needed."
+    } else {
+      $memory.lastSwitch = $now
+      # saved before switching: if the switch crashes the driver into a logoff or reboot, the next process sees it
+      Set-TvMemory $memory
+      Add-TvLog "set $($state.MaxHz) Hz -> ChangeDisplaySettingsEx $(Set-TvRefreshRate $state)"
+    }
   }
+  Set-TvMemory $memory
 }
 
 Add-TvLog "start pid $PID"
