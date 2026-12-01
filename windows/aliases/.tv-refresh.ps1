@@ -7,6 +7,8 @@
 # Logon, wake, a TV power cycle and a TV mode flip all re-send the TV's EDID, which raises
 # DisplaySettingsChanged, so the script sleeps on that event instead of polling. It must run with
 # -MTA: on an STA thread SystemEvents puts its window on that thread, which Wait-Event never pumps.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'the functions below read them from script scope')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'runs unattended from a logon task; nobody to confirm')]
 param(
   [string]$Manufacturer = 'SAM',
   [int]$ExpectedHz = 144,
@@ -57,7 +59,7 @@ $DISPLAY_DEVICE_ATTACHED_TO_DESKTOP = 0x1
 $DM_DISPLAYFREQUENCY = 0x400000
 $CDS_UPDATEREGISTRY = 0x1
 
-function New-DevMode {
+function Initialize-DevMode {
   $mode = New-Object TvDisplay+DEVMODE
   $mode.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($mode)
   $mode
@@ -83,12 +85,12 @@ function Get-TvState {
   $tv = Find-TvDisplay
   if (-not $tv) { return [pscustomobject]@{ Kind = 'absent'; Detail = 'no TV attached' } }
 
-  $saved = New-DevMode
+  $saved = Initialize-DevMode
   [void][TvDisplay]::EnumDisplaySettings($tv.Name, $ENUM_REGISTRY_SETTINGS, [ref]$saved)
 
   $maxHz = 0
   for ($i = 0; ; $i++) {
-    $mode = New-DevMode
+    $mode = Initialize-DevMode
     if (-not [TvDisplay]::EnumDisplaySettings($tv.Name, $i, [ref]$mode)) { break }
     if ($mode.dmPelsWidth -eq $saved.dmPelsWidth -and $mode.dmPelsHeight -eq $saved.dmPelsHeight -and $mode.dmDisplayFrequency -gt $maxHz) {
       $maxHz = $mode.dmDisplayFrequency
@@ -116,7 +118,7 @@ function Show-Toast([string]$title, [string]$body) {
   [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($powershellAppId).Show((New-Object Windows.UI.Notifications.ToastNotification $xml))
 }
 
-function Write-Log([string]$line) {
+function Add-TvLog([string]$line) {
   Add-Content -Path $LogPath -Value "$(Get-Date -Format s) $line"
 }
 
@@ -125,16 +127,16 @@ function Invoke-TvCheck {
   $state = Get-TvState
   if ($state.Kind -eq $script:lastKind) { return }
   $script:lastKind = $state.Kind
-  Write-Log "$($state.Kind): $($state.Detail)"
+  Add-TvLog "$($state.Kind): $($state.Detail)"
   if ($state.Kind -eq 'degraded') {
     Show-Toast 'Samsung TV dropped to a lower refresh rate' "It now offers $($state.MaxHz) Hz. Re-enable Input Signal Plus and Game Mode for this HDMI port."
   }
   if ($state.Kind -eq 'below-max') {
-    Write-Log "set $($state.MaxHz) Hz -> ChangeDisplaySettingsEx $(Set-TvRefreshRate $state)"
+    Add-TvLog "set $($state.MaxHz) Hz -> ChangeDisplaySettingsEx $(Set-TvRefreshRate $state)"
   }
 }
 
-Write-Log "start pid $PID"
+Add-TvLog "start pid $PID"
 Register-ObjectEvent -InputObject ([Microsoft.Win32.SystemEvents]) -EventName DisplaySettingsChanged -SourceIdentifier DisplayChanged | Out-Null
 Invoke-TvCheck
 while ($true) {

@@ -1,9 +1,14 @@
 # Hand-kept. The Scheduled Task XMLs under windows/.files/%SystemRoot%/System32/Tasks are not dotfiles: Task Scheduler
-# owns that directory, and bootstrap.ps1 never copied it. Each task is a script item that registers its XML (elevated).
-# An add-on, in no preset: a logon task that starts the tiling setup is a per-machine choice.
+# owns that directory, and bootstrap.ps1 never copied it. Each task is a script item that registers its XML.
+# An add-on, in no preset: each logon task is a per-machine choice, and a machine can take one item alone
+# (`ireru use tv-refresh`).
 
-description = "Logon tasks from windows/.files/%SystemRoot%/System32/Tasks (elevates)"
+description = "Logon tasks from windows/.files/%SystemRoot%/System32/Tasks"
 
 [komorebi-task]
-note = 'runs `i3 start` from the profile aliases in C:\Program Files\PowerShell\7\pwsh.exe (the powershell item)'
+note = 'runs `i3 start` from the profile aliases in C:\Program Files\PowerShell\7\pwsh.exe (the powershell item); elevates'
 windows = "script:komorebi-task"
+
+[tv-refresh]
+note = 'keeps a Samsung TV at its top refresh rate and warns when Input Signal Plus or Game Mode turns off; runs .tv-refresh.ps1 from the profile aliases under Windows PowerShell 5.1, headless'
+windows = "script:tv-refresh"
