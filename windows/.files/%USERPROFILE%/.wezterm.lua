@@ -880,7 +880,8 @@ local function clear_working()
 			local file = io.open(path)
 			if file ~= nil then
 				local state = file:read("l")
-				local startedAt = tonumber(file:read("l") or "") or 0
+				-- a "working" without a start time (an older hook) clears, as it did before stamps
+				local startedAt = tonumber(file:read("l") or "") or math.huge
 				file:close()
 				if state == "working" then
 					os.remove(path)
