@@ -48,6 +48,11 @@ fi
 if [[ -n ${WEZTERM_PANE:-} ]]; then
 	dir=$HOME/.local/state/wezterm/attention
 	if [[ $state == working ]]; then
+		# The bell handler deletes the file once it reads it, so another state still in it is a mark it hasn't read
+		# yet: newer than this late resume, so leave it. (read, a builtin: no fork per tool call.)
+		first=
+		[[ -f $dir/$WEZTERM_PANE ]] && read -r first <"$dir/$WEZTERM_PANE"
+		[[ -n $first && $first != working ]] && exit 0
 		# async hooks can't ring the bell, and "working" needs none; .wezterm.lua compares the start time to the mark's
 		mkdir -p "$dir" && printf 'working\n%s' "$started" >"$dir/$WEZTERM_PANE"
 	else
