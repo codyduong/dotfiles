@@ -2,7 +2,8 @@
 # which still has the WinRT bridge for toasts that pwsh 7 dropped.
 #
 # The TV advertises a reduced mode list whenever Input Signal Plus or Game Mode turns itself off,
-# and only the TV remote can turn them back on, so that case raises a toast instead of a fix.
+# and only the TV remote can turn them back on, so that case raises a toast instead of a fix. It switches the rate
+# at most once per connection (see Invoke-TvCheck), so a mode that crashes the driver can't loop.
 #
 # Logon, wake, a TV power cycle and a TV mode flip all re-send the TV's EDID, which raises
 # DisplaySettingsChanged, so the script sleeps on that event instead of polling. It must run with
@@ -122,17 +123,31 @@ function Add-TvLog([string]$line) {
   Add-Content -Path $LogPath -Value "$(Get-Date -Format s) $line"
 }
 
+# One switch per connection. The TV's model code changes with its mode (SAM78BB, SAM7916 with Game Mode off), so a
+# connection ends when the TV goes absent or reports another code. If the rate falls back after the switch (a driver
+# recovering, or you lowering it), the watchdog says so and leaves it: switching again could loop on a mode that
+# crashes the driver.
 $script:lastKind = $null
+$script:switchedFor = $null
 function Invoke-TvCheck {
   $state = Get-TvState
   if ($state.Kind -eq $script:lastKind) { return }
   $script:lastKind = $state.Kind
   Add-TvLog "$($state.Kind): $($state.Detail)"
+  if ($state.Kind -eq 'absent') {
+    $script:switchedFor = $null
+  }
   if ($state.Kind -eq 'degraded') {
     Show-Toast 'Samsung TV dropped to a lower refresh rate' "It now offers $($state.MaxHz) Hz. Re-enable Input Signal Plus and Game Mode for this HDMI port."
   }
   if ($state.Kind -eq 'below-max') {
-    Add-TvLog "set $($state.MaxHz) Hz -> ChangeDisplaySettingsEx $(Set-TvRefreshRate $state)"
+    if ($script:switchedFor -eq $state.Tv.ProductCode) {
+      Add-TvLog "fell back after the switch; not switching again until the TV reconnects"
+      Show-Toast 'Samsung TV refresh rate fell back' "It is at $($state.Saved.dmDisplayFrequency) Hz after $($state.MaxHz) Hz was set. Not switching again until the TV reconnects."
+    } else {
+      $script:switchedFor = $state.Tv.ProductCode
+      Add-TvLog "set $($state.MaxHz) Hz -> ChangeDisplaySettingsEx $(Set-TvRefreshRate $state)"
+    }
   }
 }
 
