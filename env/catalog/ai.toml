@@ -31,6 +31,7 @@ note = "`cursor-agent`; start it with --disable-auto-update or it may update its
 any = "mise:codex"
 note = "OpenAI Codex CLI"
 
-[gemini]
-any = "mise:npm:@google/gemini-cli"
-note = "Google Gemini CLI"
+[agy]
+# Replaced Gemini CLI on 2026-06-18 for free and AI Pro/Ultra accounts; Gemini CLI now serves only paid API keys
+any = "mise:agy"
+note = "Google Antigravity CLI (`agy`, also `antigravity`)"
