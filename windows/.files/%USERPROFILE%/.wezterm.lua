@@ -144,6 +144,8 @@ local config = {
 		},
 		-- typically empty, values are just passed to tmux terminal
 		tmux_leader = {},
+		-- herdr and herdr_escape are generated from the tmux tables below
+		herdr_leader = {},
 		tmux = {
 			{ key = "w", mods = "CTRL", action = act.SendString("\x17") },
 			{ key = "t", mods = "CTRL", action = act.SendString("\x14") },
@@ -156,6 +158,11 @@ local config = {
 			{ key = "7", mods = "CTRL", action = act.SendKey({ key = "7", mods = "CTRL" }) },
 			{ key = "8", mods = "CTRL", action = act.SendKey({ key = "8", mods = "CTRL" }) },
 			{ key = "9", mods = "CTRL", action = act.SendKey({ key = "9", mods = "CTRL" }) },
+			-- tmux runs full screen, so WezTerm's scroll keys have nothing to scroll there: pass them on, as for nvim
+			{ key = "d", mods = "CTRL", action = act.SendString("\x04") },
+			{ key = "e", mods = "CTRL", action = act.SendString("\x05") },
+			{ key = "j", mods = "CTRL", action = act.SendString("\x0a") },
+			{ key = "k", mods = "CTRL", action = act.SendString("\x0b") },
 
 			-- enter the escape mode to use wezterm non leader commands
 			-- CTRL+SHIFT+~
@@ -185,6 +192,7 @@ local config = {
 --------------
 -- check for specific processes running in a pane
 local tmuxPanes = {}
+local herdrPanes = {}
 local nvimPanes = {}
 -- suppress update notifier by storing the latest line and checking if it has changed
 local panesLogicalText = {}
@@ -192,11 +200,9 @@ local panesLogicalText = {}
 local tabMarquees = {}
 -- the last two hover values format-tab-title got for each tab, key: tab_id, value: { older, newer }
 local tabHover = {}
--- tabs that rang the bell since they were last active, key: tab_id, value: a key of ATTENTION
-local tabAttention = {}
--- the agent's next action from its "**Tab:**" footer field, shown while the tab has attention, key: tab_id, value:
--- { pane_id = the agent's pane (its title is the goal), text = shorthand next action }
-local tabNext = {}
+-- panes that rang the bell since they were last focused, key: pane_id, value: { state = a key of ATTENTION, text =
+-- shorthand next action from the agent's "**Tab:**" footer field, "" when it gave none }
+local paneAttention = {}
 -- why an agent rang: ~/.claude/hooks/wezterm-attention.sh writes the state to a file named for its pane, and on a
 -- stop the Tab field on a second line. A bell with no file (a shell, another program) shows as done.
 local ATTENTION_DIR = wezterm.home_dir .. "/.local/state/wezterm/attention/"
@@ -248,6 +254,29 @@ for _, value in ipairs(config.key_tables.tmux) do
 		})
 	end
 end
+-- ctrl+shift is the quick way out to WezTerm from tmux, herdr or nvim (like ctrl+shift+w): ctrl+shift+1..9 always
+-- switches WezTerm tabs. phys: matches the key itself, since shift turns 1 into ! on the way in.
+for i = 1, 9 do
+	table.insert(config.keys, { key = "phys:" .. i, mods = "SHIFT|CTRL", action = act.ActivateTab(i - 1) })
+end
+
+-- herdr panes get the tmux tables, except that herdr on Windows ignores the raw control bytes tmux in WSL takes for
+-- ctrl+space and ctrl+1..9, so those go as CSI-u key events (ESC [ codepoint ; 5 u). Raw ctrl+w/t/n bytes work as is.
+config.key_tables.herdr = {}
+for _, value in ipairs(config.key_tables.tmux) do
+	local action = value.action
+	if value.mods == "CTRL" and string.match(value.key, "^%d$") then
+		action = act.SendString("\x1b[" .. string.byte(value.key) .. ";5u")
+	elseif value.key == "raw:192" then
+		action = act.ActivateKeyTable({ name = "herdr_escape" })
+	end
+	table.insert(config.key_tables.herdr, { key = value.key, mods = value.mods, action = action })
+end
+config.key_tables.herdr_escape = {}
+for _, value in ipairs(config.key_tables.tmux_escape) do
+	table.insert(config.key_tables.herdr_escape, value)
+end
+
 for _, value in ipairs(config.key_tables.nvim) do
 	local isUnique = true
 
@@ -314,6 +343,10 @@ local function is_in_nvim_pane(pane)
 	return by_process or nvimPanes[pane:pane_id()] ~= nil
 end
 
+local function is_in_herdr_pane(pane_id)
+	return herdrPanes[pane_id] ~= nil
+end
+
 wezterm.on("window-config-reloaded", function(window, pane)
 	wezterm.log_info("Configuration reloaded!")
 end)
@@ -375,7 +408,10 @@ local function shorthand(text)
 	return text:sub(2, -2)
 end
 
--- `goal .. tail` in `width` cells, shortening the goal rather than the tail
+-- which attention segments a tab draws and how wide; pure, so it lives in ~/.wezterm/tab_segments.lua
+local TAB_SEGMENTS = require("tab_segments")
+
+-- the goal gives way to the tail (the next action), which is the part to act on
 local function fit_goal(goal, tail, width)
 	if wezterm.column_width(goal) + wezterm.column_width(tail) <= width then
 		return goal .. tail
@@ -452,8 +488,11 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 		-- check if we are in tmux
 		if panePane then
 			local inTmux = false
+			local inHerdr = false
 			local status, err = pcall(function()
-				inTmux = panePane:get_user_vars()["TMUX"] == "1" and true or false
+				local vars = panePane:get_user_vars()
+				inTmux = vars["TMUX"] == "1" and true or false
+				inHerdr = vars["HERDR"] == "1" and true or false
 			end)
 			if not status then
 				wezterm.log_warn(err)
@@ -469,18 +508,38 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 					tmuxPanes[paneId] = panePane
 				end
 			end
+			if inHerdr and not is_in_herdr_pane(panePane:pane_id()) then
+				herdrPanes[panePane:pane_id()] = panePane
+			end
 		end
 		::continue::
 	end
 
-	if tab.is_active then
-		tabAttention[tab.tab_id] = nil
-		tabNext[tab.tab_id] = nil
-	elseif tabAttention[tab.tab_id] then
-		local style = ATTENTION[tabAttention[tab.tab_id]] or ATTENTION.done
-		foreground = style.foreground or "#FFFFFF"
-		background = style.background or background
+	-- an agent's attention clears when its pane is focused, not when its tab is opened, so a second agent in the tab
+	-- keeps its colour until you look at it
+	local attentionPanes = {}
+	for _, pane in ipairs(actualPanes) do
+		local ok, paneId = pcall(function()
+			return pane.pane:pane_id()
+		end)
+		if ok then
+			-- an agent's mark lasts until it works again (see update-status); a plain bell's clears once you look
+			local marked = paneAttention[paneId]
+			if tab.is_active and pane.is_active and marked ~= nil and not marked.agent then
+				paneAttention[paneId] = nil
+			end
+			local attention = paneAttention[paneId]
+			table.insert(attentionPanes, {
+				pane_id = paneId,
+				index = pane.index + 1,
+				state = attention and attention.state,
+				text = attention and attention.text or "",
+			})
+		end
 	end
+	table.sort(attentionPanes, function(a, b)
+		return a.index < b.index
+	end)
 
 	prefix = " " .. tab.tab_index + 1 .. ": " .. prefix
 	suffix = suffix .. " "
@@ -492,15 +551,60 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 
 	-- a crowded tab bar can leave no room past the prefix
 	local width = math.max(1, max_width - wezterm.column_width(prefix) - wezterm.column_width(suffix))
-	-- a tab waiting on you shows its goal (the agent pane's title, which need not be the active split) and its next
-	-- action; hovering scrolls the whole line. ▸ separates them because the shorthand makes → of "then" and "->".
-	local nextAction = tabNext[tab.tab_id]
-	local agentPane = nextAction and wezterm.mux.get_pane(nextAction.pane_id)
-	local goal = agentPane and shorthand(agentPane:get_title()) or shorthand(tab_title(tab))
-	if nextAction ~= nil and hover then
-		title = goal .. " ▸ " .. nextAction.text
-	elseif nextAction ~= nil then
-		title = fit_goal(goal, " ▸ " .. nextAction.text, width)
+	local waiting = {}
+	for _, pane in ipairs(attentionPanes) do
+		if pane.state ~= nil then
+			table.insert(waiting, pane)
+		end
+	end
+	-- a tab with several panes waiting on you draws one segment per such pane, in pane order, each starting with the
+	-- pane's number, which says where it is. ▸ separates number and text because the shorthand makes →
+	-- of "then" and "->". Hovering spreads the width evenly over the segments.
+	if #waiting > 1 then
+		local segments = TAB_SEGMENTS.segments(attentionPanes, width, hover, wezterm.column_width)
+		-- no title to scroll, and a stale marquee would keep asking for redraws
+		tabMarquees[tab.tab_id] = nil
+		local format = {}
+		local function paint(fg, bg)
+			table.insert(format, "ResetAttributes")
+			if fg ~= nil then
+				table.insert(format, { Foreground = { Color = fg } })
+			end
+			if bg ~= nil then
+				table.insert(format, { Background = { Color = bg } })
+			end
+		end
+		paint(foreground, background)
+		table.insert(format, { Text = prefix })
+		for i, segment in ipairs(segments) do
+			if i > 1 then
+				paint(foreground, background)
+				table.insert(format, { Text = " " })
+			end
+			local style = ATTENTION[segment.state]
+			paint(style.foreground or "#FFFFFF", style.background or background)
+			-- the last segment's colour runs through the trailing space to the tab's edge
+			table.insert(format, { Text = segment.label .. (i == #segments and suffix or "") })
+		end
+		return format
+	end
+
+	-- one pane waiting colours the whole tab and shows its goal (the agent pane's title, which need not be the active
+	-- split) before its next action; hovering scrolls the whole line
+	-- the tab number keeps the tab's own colours, so two marked tabs side by side still read as two
+	local attentionStyle
+	if #waiting == 1 then
+		local agent = waiting[1]
+		attentionStyle = ATTENTION[agent.state]
+		local agentPane = wezterm.mux.get_pane(agent.pane_id)
+		local goal = agentPane and shorthand(agentPane:get_title()) or shorthand(tab_title(tab))
+		-- a plain bell, or a reply without a Tab field, has no next action to show
+		local tail = agent.text ~= "" and " ▸ " .. agent.text or ""
+		if hover then
+			title = goal .. tail
+		else
+			title = fit_goal(goal, tail, width)
+		end
 	else
 		title = shorthand(title)
 	end
@@ -511,10 +615,8 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 		if marquee ~= nil and (marquee.loop or hover) then
 			tabMarquees[tab.tab_id] = nil
 		end
-		if overflow <= 0 then
-			title = prefix .. title .. suffix
-		else
-			title = prefix .. wezterm.truncate_right(title, width - 1) .. "…" .. suffix
+		if overflow > 0 then
+			title = wezterm.truncate_right(title, width - 1) .. "…"
 		end
 	else
 		-- hovering plays the title once (hover off and on to replay), the active tab loops it
@@ -531,7 +633,7 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 		if offset < overflow then
 			shown = wezterm.truncate_right(shown, width - 1) .. "…"
 		end
-		title = prefix .. shown .. suffix
+		title = shown
 	end
 
 	-- title = " " .. (tab.tab_index == tab.tab_id and tab.tab_index or (tab.tab_index .. "#" .. tab.tab_id)) .. ": " .. title .. " "
@@ -544,7 +646,17 @@ wezterm.on("format-tab-title", function(tab, tabs, panes, config, hover, max_wid
 	if background ~= nil then
 		table.insert(format, { Background = { Color = background } })
 	end
-	table.insert(format, { Text = title })
+	if attentionStyle == nil then
+		table.insert(format, { Text = prefix .. title .. suffix })
+		return format
+	end
+	table.insert(format, { Text = prefix })
+	table.insert(format, { Foreground = { Color = attentionStyle.foreground or "#FFFFFF" } })
+	if (attentionStyle.background or background) ~= nil then
+		table.insert(format, { Background = { Color = attentionStyle.background or background } })
+	end
+	-- the colour runs through the trailing space to the tab's edge
+	table.insert(format, { Text = title .. suffix })
 
 	return format
 end)
@@ -574,6 +686,14 @@ wezterm.on("user-var-changed", function(window, pane, name, value)
 		return
 	end
 
+	if name == "HERDR" and value == "1" then
+		herdrPanes[paneId] = pane
+		return
+	elseif name == "HERDR" then
+		herdrPanes[paneId] = nil
+		return
+	end
+
 	wezterm.log_info(pane, name, value)
 	
 	if (name == "NVIM" and value == "1") then
@@ -593,6 +713,10 @@ wezterm.on("check-pane", function(window, pane)
 		-- by default suppress key presses
 		window:perform_action(act.SendString("\x00"), pane)
 		window:perform_action(act.ActivateKeyTable({ name = "tmux_leader" }), pane)
+	elseif is_in_herdr_pane(paneId) then
+		-- herdr's prefix is ctrl+space to match tmux, sent as a CSI-u key event (see the herdr table)
+		window:perform_action(act.SendString("\x1b[32;5u"), pane)
+		window:perform_action(act.ActivateKeyTable({ name = "herdr_leader" }), pane)
 	else
 		window:perform_action(act.ActivateKeyTable({ name = "wezterm_leader" }), pane)
 	end
@@ -625,24 +749,25 @@ for _, value in ipairs(config.keys) do
 			end
 		end
 
-		if is_in_tmux_pane(pane:pane_id()) then
-			wezterm.log_info("attempting tmux action: " .. actionstr)
-			-- attempt to find the tmux action
-			local tmux_action = (function()
-				for _, value2 in ipairs(config.key_tables.tmux) do
+		local mux = is_in_tmux_pane(pane:pane_id()) and "tmux" or is_in_herdr_pane(pane:pane_id()) and "herdr" or nil
+		if mux then
+			wezterm.log_info("attempting " .. mux .. " action: " .. actionstr)
+			-- attempt to find the tmux or herdr action
+			local mux_action = (function()
+				for _, value2 in ipairs(config.key_tables[mux]) do
 					if (value2.key == value.key) and (value2.mods == value.mods) then
 						return value2.action
 					end
 				end
 				return nil
 			end)()
-			if tmux_action then
-				wezterm.log_info("using tmux action: " .. actionstr)
-				lastRun[1] = "tmux"
-				window:perform_action(tmux_action, pane)
+			if mux_action then
+				wezterm.log_info("using " .. mux .. " action: " .. actionstr)
+				lastRun[1] = mux
+				window:perform_action(mux_action, pane)
 				return
 			else
-				wezterm.log_warn("unable to find tmux action")
+				wezterm.log_warn("unable to find " .. mux .. " action")
 			end
 		end
 
@@ -733,8 +858,51 @@ wezterm.on("update-right-status", function(window, pane)
 	window:set_right_status(wezterm.format(cells))
 end)
 
+-- the hooks mark a pane "working" again when Claude resumes (UserPromptSubmit, PostToolUse, SessionEnd), with the
+-- hook's start time on the second line. They run async, so they can't ring the bell: look at the marked panes' state
+-- files instead, twice a second at most. A "working" that started before the mark is a late hook from the previous
+-- turn, not a resume, so it only gets deleted.
+local workingCheckedAt = 0
+local function clear_working()
+	local now = now_ms()
+	if now - workingCheckedAt < 500 then
+		return false
+	end
+	workingCheckedAt = now
+	local cleared = false
+	for paneId, marked in pairs(paneAttention) do
+		if wezterm.mux.get_pane(paneId) == nil then
+			-- there is no pane-closed event to clear a closed pane's entry
+			paneAttention[paneId] = nil
+			cleared = true
+		elseif marked.agent then
+			local path = ATTENTION_DIR .. paneId
+			local file = io.open(path)
+			if file ~= nil then
+				local state = file:read("l")
+				-- a "working" without a start time (an older hook) clears, as it did before stamps
+				local startedAt = tonumber(file:read("l") or "") or math.huge
+				file:close()
+				if state == "working" then
+					os.remove(path)
+					if startedAt >= marked.at then
+						paneAttention[paneId] = nil
+						cleared = true
+					end
+				end
+			end
+		end
+	end
+	return cleared
+end
+
 wezterm.on("update-status", function(window, pane)
-	if window:is_focused() and marquee_due(window) then
+	if clear_working() then
+		-- the cleared pane can be in any window
+		for _, gui in ipairs(wezterm.gui.gui_windows()) do
+			redraw_tab_bar(gui)
+		end
+	elseif window:is_focused() and marquee_due(window) then
 		redraw_tab_bar(window)
 	end
 end)
@@ -754,11 +922,16 @@ wezterm.on("bell", function(window, pane)
 		file:close()
 		os.remove(path)
 	end
-	if tab:tab_id() ~= window:active_tab():tab_id() then
-		tabAttention[tab:tab_id()] = state
-		tabNext[tab:tab_id()] = nextAction ~= "" and { pane_id = pane:pane_id(), text = shorthand(nextAction) } or nil
-		redraw_tab_bar(window)
-	end
+	-- "working" never rings the bell, so finding it here means it was left by an earlier resume: a plain bell
+	local agent = file ~= nil and state ~= "working"
+	-- marked even while you look at it: only acting on it (the agent working again) clears an agent's mark
+	paneAttention[pane:pane_id()] = {
+		state = agent and ATTENTION[state] and state or "done",
+		text = agent and shorthand(nextAction) or "",
+		agent = agent,
+		at = now_ms(),
+	}
+	redraw_tab_bar(window)
 end)
 
 wezterm.on("scroll-half-up", function(window, pane)
@@ -782,8 +955,10 @@ end)
 wezterm.on("pane-closed", function(pane)
 	local paneId = pane:pane_id()
 	tmuxPanes[paneId] = nil
+	herdrPanes[paneId] = nil
 	nvimPanes[paneId] = nil
 	panesLogicalText[paneId] = nil
+	paneAttention[paneId] = nil
 end)
 
 wezterm.on("disable-unseen-temp", function(window, pane)
