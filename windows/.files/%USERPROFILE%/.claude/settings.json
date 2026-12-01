@@ -31,6 +31,21 @@
       {
         "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh stop" }]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh working", "async": true }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh working", "async": true }]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [{ "type": "command", "command": "bash ~/.claude/hooks/wezterm-attention.sh working" }]
+      }
     ]
   }
 }
