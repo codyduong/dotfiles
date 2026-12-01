@@ -158,6 +158,11 @@ local config = {
 			{ key = "7", mods = "CTRL", action = act.SendKey({ key = "7", mods = "CTRL" }) },
 			{ key = "8", mods = "CTRL", action = act.SendKey({ key = "8", mods = "CTRL" }) },
 			{ key = "9", mods = "CTRL", action = act.SendKey({ key = "9", mods = "CTRL" }) },
+			-- tmux runs full screen, so WezTerm's scroll keys have nothing to scroll there: pass them on, as for nvim
+			{ key = "d", mods = "CTRL", action = act.SendString("\x04") },
+			{ key = "e", mods = "CTRL", action = act.SendString("\x05") },
+			{ key = "j", mods = "CTRL", action = act.SendString("\x0a") },
+			{ key = "k", mods = "CTRL", action = act.SendString("\x0b") },
 
 			-- enter the escape mode to use wezterm non leader commands
 			-- CTRL+SHIFT+~
@@ -249,6 +254,12 @@ for _, value in ipairs(config.key_tables.tmux) do
 		})
 	end
 end
+-- ctrl+shift is the quick way out to WezTerm from tmux, herdr or nvim (like ctrl+shift+w): ctrl+shift+1..9 always
+-- switches WezTerm tabs. phys: matches the key itself, since shift turns 1 into ! on the way in.
+for i = 1, 9 do
+	table.insert(config.keys, { key = "phys:" .. i, mods = "SHIFT|CTRL", action = act.ActivateTab(i - 1) })
+end
+
 -- herdr panes get the tmux tables, except that herdr on Windows ignores the raw control bytes tmux in WSL takes for
 -- ctrl+space and ctrl+1..9, so those go as CSI-u key events (ESC [ codepoint ; 5 u). Raw ctrl+w/t/n bytes work as is.
 config.key_tables.herdr = {}
