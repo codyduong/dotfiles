@@ -60,6 +60,35 @@ url = "https://github.com/FiloSottile/age/releases/download/v1.3.1/age-v1.3.1-wi
 url_api = "https://api.github.com/repos/FiloSottile/age/releases/assets/333752673"
 provenance = "github-attestations"
 
+[[tools.agy]]
+version = "1.5.20"
+backend = "aqua:google-antigravity/antigravity-cli"
+specifiers = ["latest"]
+
+[tools.agy."platforms.linux-arm64"]
+checksum = "sha256:561694715657ff8d3e790fd723de0a5e8be624e95f8b839f171cbafdf334ab9b"
+checksum_source = "mise-versions"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921580"
+
+[tools.agy."platforms.linux-x64"]
+checksum = "sha256:7a29d559fed896471a846e067023eee84e4bed60654f1dd0c9e00f70671565eb"
+checksum_source = "mise-versions"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921578"
+
+[tools.agy."platforms.macos-arm64"]
+checksum = "sha256:361b26b1425890022e53d38c8ad5744fe769ead87cc1ec81c722f2c8d1ee7d2e"
+checksum_source = "mise-versions"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_arm64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921808"
+
+[tools.agy."platforms.windows-x64"]
+checksum = "sha256:a5980b15ee373157734f78b897a37e27e3868af4341a3ef97f247ec6185c9d5f"
+checksum_source = "mise-versions"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_x64.zip"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921815"
+
 [[tools."aqua:ImageMagick/ImageMagick"]]
 version = "7.1.2-36"
 backend = "aqua:ImageMagick/ImageMagick"
@@ -81,6 +110,27 @@ checksum = "sha256:838b1cbe551dbfada306a91e23fd536f8cea059ff619ad98495379e522805
 checksum_source = "mise-versions"
 url = "https://github.com/LGUG2Z/komorebi/releases/download/v0.1.41/komorebi-0.1.41-x86_64-pc-windows-msvc.zip"
 url_api = "https://api.github.com/repos/LGUG2Z/komorebi/releases/assets/411317335"
+
+[[tools."aqua:anomalyco/opencode"]]
+version = "2.4.3"
+backend = "aqua:anomalyco/opencode"
+specifiers = ["latest"]
+
+[tools."aqua:anomalyco/opencode"."platforms.linux-arm64"]
+checksum = "sha256:6c7390a391917b0c241a1530b2efb40ac7255d9a2c49dd363f5c7dc8178adaeb"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-linux-arm64.tar.gz"
+
+[tools."aqua:anomalyco/opencode"."platforms.linux-x64"]
+checksum = "sha256:1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-linux-x64.tar.gz"
+
+[tools."aqua:anomalyco/opencode"."platforms.macos-arm64"]
+checksum = "sha256:81a7abcf4587e2d48ff814206a41ae9ff3937efec155eb4e74d4ba034e678233"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-darwin-arm64.zip"
+
+[tools."aqua:anomalyco/opencode"."platforms.windows-x64"]
+checksum = "sha256:4b78df40b66b70bb1f7c02690294d4a0467c38f4563b2f35309b402bc77ad92d"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-windows-x64.zip"
 
 [[tools."aqua:boyter/scc"]]
 version = "4.1.0"
@@ -371,6 +421,35 @@ checksum_source = "mise-versions"
 url = "https://github.com/anthropics/claude-code/releases/download/v2.1.332/claude-win32-x64.zip"
 url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/789036669"
 
+[[tools.codex]]
+version = "0.172.0"
+backend = "aqua:openai/codex"
+specifiers = ["latest"]
+
+[tools.codex."platforms.linux-arm64"]
+checksum = "sha256:faf17b8071927f33346a805dc8cb45de4e08c0d75cf0e5e68cecddca28b8861e"
+checksum_source = "mise-versions"
+url = "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/openai/codex/releases/assets/785025241"
+
+[tools.codex."platforms.linux-x64"]
+checksum = "sha256:63e3b00065ed7f62166d0522e17f663cb866a31d80d03e63365482ed34a1d991"
+checksum_source = "mise-versions"
+url = "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/openai/codex/releases/assets/785031494"
+
+[tools.codex."platforms.macos-arm64"]
+checksum = "sha256:0970016d48209a09c4039139629ed79b4a31c5e3d864e792c043419d98fa6466"
+checksum_source = "mise-versions"
+url = "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/openai/codex/releases/assets/785021808"
+
+[tools.codex."platforms.windows-x64"]
+checksum = "sha256:b723674d7caf26a3f55121a02d6cad8f3ac8ddf5860747a6edde1c904cf593af"
+checksum_source = "mise-versions"
+url = "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-x86_64-pc-windows-msvc.tar.gz"
+url_api = "https://api.github.com/repos/openai/codex/releases/assets/785029625"
+
 [[tools.d2]]
 version = "0.9.0"
 backend = "aqua:d2lang/d2"
@@ -580,6 +659,20 @@ checksum = "sha256:6764462eef507850500c372453841512da503d9bfdabe0130f8fb6ddc8af6
 checksum_source = "mise-versions"
 url = "https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.33/AutoHotkey_2.0.33.zip"
 url_api = "https://api.github.com/repos/AutoHotkey/AutoHotkey/releases/assets/806692578"
+
+[[tools."github:Gaurav-Gosain/tuios"]]
+version = "0.13.3"
+backend = "github:Gaurav-Gosain/tuios"
+specifiers = ["latest"]
+
+[tools."github:Gaurav-Gosain/tuios".options]
+asset_pattern = "tuios-web_*_Windows_x86_64.tar.gz"
+
+[tools."github:Gaurav-Gosain/tuios"."platforms.windows-x64"]
+checksum = "sha256:75cfd95b32b514eb481ef4170e9f5ef8cb1ac06776d9e9b102de6789be6ab18f"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios-web_0.13.3_Windows_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007342"
 
 [[tools."github:GyanD/codexffmpeg"]]
 version = "9.1"
@@ -976,6 +1069,35 @@ url = "https://get.helm.sh/helm-v4.1.4-darwin-arm64.tar.gz"
 checksum = "sha256:f6a7bca730093d5b859a33141d34361f1cc7bc358657b48c75ce36e1e8bdf8b6"
 url = "https://get.helm.sh/helm-v4.1.4-windows-amd64.tar.gz"
 
+[[tools.herdr]]
+version = "0.9.5"
+backend = "aqua:herdrdev/herdr"
+specifiers = ["latest"]
+
+[tools.herdr."platforms.linux-arm64"]
+checksum = "sha256:17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c"
+checksum_source = "mise-versions"
+url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-aarch64"
+url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898231"
+
+[tools.herdr."platforms.linux-x64"]
+checksum = "sha256:14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d"
+checksum_source = "mise-versions"
+url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64"
+url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898235"
+
+[tools.herdr."platforms.macos-arm64"]
+checksum = "sha256:fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2"
+checksum_source = "mise-versions"
+url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-aarch64"
+url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898230"
+
+[tools.herdr."platforms.windows-x64"]
+checksum = "sha256:d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf"
+checksum_source = "mise-versions"
+url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-windows-x86_64.zip"
+url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234"
+
 [[tools."http:crystaldiskinfo"]]
 version = "9.9.5"
 backend = "http:crystaldiskinfo"
@@ -987,6 +1109,15 @@ format = "zip"
 [tools."http:crystaldiskinfo"."platforms.windows-x64"]
 checksum = "sha256:1a4cb60b54f721acd878046fd248e911718662450ec843c717d2608a7b5ce4d7"
 url = "https://sourceforge.net/projects/crystaldiskinfo/files/9.9.5/CrystalDiskInfo9_9_5.zip/download"
+
+[[tools."http:cursor-agent"]]
+version = "2026.11.22-e9042b2"
+backend = "http:cursor-agent"
+specifiers = ["2026.11.22-e9042b2"]
+
+[tools."http:cursor-agent"."platforms.windows-x64"]
+checksum = "sha256:4bf0afdadaa41c2cb58508cb50984656a35b9d494fc92944ed1132a8a067086f"
+url = "https://downloads.cursor.com/lab/2026.11.22-e9042b2/windows/x64/agent-cli-package.zip"
 
 [[tools."http:krita"]]
 version = "5.3.4.1"
@@ -1182,6 +1313,11 @@ url = "https://nodejs.org/dist/v24.14.1/node-v24.14.1-darwin-arm64.tar.gz"
 checksum = "sha256:6e50ce5498c0cebc20fd39ab3ff5df836ed2f8a31aa093cecad8497cff126d70"
 url = "https://nodejs.org/dist/v24.14.1/node-v24.14.1-win-x64.zip"
 
+[[tools."npm:@moonshot-ai/kimi-code"]]
+version = "2.8.1"
+backend = "npm:@moonshot-ai/kimi-code"
+specifiers = ["latest"]
+
 [[tools."npm:@yaakapp/cli"]]
 version = "0.6.2"
 backend = "npm:@yaakapp/cli"
@@ -1197,6 +1333,35 @@ checksum = "sha256:3ae87ffa0b0f0126baf3f0d176fb4e326cb6ec082b13a9cdd10d6cf8aa2f7
 checksum_source = "mise-versions"
 url = "https://github.com/JanDeDobbeleer/oh-my-posh/releases/download/v33.4.1/posh-windows-amd64.exe"
 url_api = "https://api.github.com/repos/JanDeDobbeleer/oh-my-posh/releases/assets/794811911"
+
+[[tools.ollama]]
+version = "0.40.19"
+backend = "aqua:ollama/ollama"
+specifiers = ["latest"]
+
+[tools.ollama."platforms.linux-arm64"]
+checksum = "sha256:29e1dd8826628d73c49655b497c70cb3f3c40f7d0d43ca8f8a150a4e6e4dbc72"
+checksum_source = "mise-versions"
+url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-linux-arm64.tar.zst"
+url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802049041"
+
+[tools.ollama."platforms.linux-x64"]
+checksum = "sha256:8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f"
+checksum_source = "mise-versions"
+url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-linux-amd64.tar.zst"
+url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802048949"
+
+[tools.ollama."platforms.macos-arm64"]
+checksum = "sha256:c335802128e9ac33fc0599fa9da661c3d44fbe0dc0176bb6a2f4134386205942"
+checksum_source = "mise-versions"
+url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-darwin.tgz"
+url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802048797"
+
+[tools.ollama."platforms.windows-x64"]
+checksum = "sha256:0114b9f103d783b96f14390cf7f11d0fa360040b3ee9941f370fdee503cca308"
+checksum_source = "mise-versions"
+url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-windows-amd64.zip"
+url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802048707"
 
 [[tools.oxipng]]
 version = "10.2.1"
@@ -1426,6 +1591,35 @@ checksum = "sha256:29801d8b969a3797f8135e840c27a6e7351e3febcea00849ecbe303d4f2ac
 checksum_source = "mise-versions"
 url = "https://github.com/tilt-dev/tilt/releases/download/v0.37.1/tilt.0.37.1.windows.x86_64.zip"
 url_api = "https://api.github.com/repos/tilt-dev/tilt/releases/assets/393318567"
+
+[[tools.tuios]]
+version = "0.13.3"
+backend = "aqua:Gaurav-Gosain/tuios"
+specifiers = ["latest"]
+
+[tools.tuios."platforms.linux-arm64"]
+checksum = "sha256:e8031f3653766480a4c9da05b57d5ec331b31c022284926126b8dea0f3521225"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007135"
+
+[tools.tuios."platforms.linux-x64"]
+checksum = "sha256:7bf679bf35c5585f4f4a21aa3f9e9a270c5143f19c6c0c15c851e4cb149e724c"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007138"
+
+[tools.tuios."platforms.macos-arm64"]
+checksum = "sha256:868e62d9a9a710c33eafb453ca7fc41b72acbc871e3023cd5e7d9b8ea3a6dd45"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007228"
+
+[tools.tuios."platforms.windows-x64"]
+checksum = "sha256:0c1217af004fbb2d5b1867cb16bcf1f75dde7e35b371826dbcfb68e4967c084f"
+checksum_source = "mise-versions"
+url = "https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Windows_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/Gaurav-Gosain/tuios/releases/assets/756007223"
 
 [[tools.typst]]
 version = "0.15.1"

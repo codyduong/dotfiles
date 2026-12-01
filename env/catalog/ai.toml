@@ -1,0 +1,37 @@
+# An add-on, in no preset (`ireru use group:ai`): local models want a GPU, and every agent CLI wants its own account.
+# claude-code stays in dev.
+
+description = "AI coding agents and local models through Ollama"
+
+[ollama]
+any = "mise:ollama"
+note = "the zip bundles the CUDA libraries; no tray app or autostart, see ollama-serve. `ollama launch claude` runs Claude Code on a local model"
+
+[ollama-serve]
+windows = "script:ollama-serve"
+note = "logon task running `ollama serve`, and the server's user environment (64k context, q8_0 KV cache)"
+
+[opencode]
+# The GitHub release, not mise's default npm:@opencode/cli: that package swaps its bin/opencode.exe stub for the real
+# binary in a postinstall script, which mise's npm installs skip, leaving a text file Windows refuses to run.
+any = "mise:aqua:anomalyco/opencode"
+note = "TUI agent for any provider, including Ollama directly (`ollama launch opencode`)"
+
+[kimi-code]
+any = "mise:npm:@moonshot-ai/kimi-code"
+note = "Kimi Code CLI (`kimi`); needs Git Bash on Windows. PyPI kimi-cli is the archived 1.x"
+
+[cursor-agent]
+# Cursor ships no package: its installer downloads this zip. Pinned through mise's http backend instead of running the
+# installer, so the lock holds the version and hash.
+windows = { use = "mise:http:cursor-agent", version = "2026.11.22-e9042b2", url = "https://downloads.cursor.com/lab/{{ version }}/windows/x64/agent-cli-package.zip", bin_path = "dist-package" }
+note = "`cursor-agent`; start it with --disable-auto-update or it may update itself outside the lock"
+
+[codex]
+any = "mise:codex"
+note = "OpenAI Codex CLI"
+
+[agy]
+# Replaced Gemini CLI on 2026-06-18 for free and AI Pro/Ultra accounts; Gemini CLI now serves only paid API keys
+any = "mise:agy"
+note = "Google Antigravity CLI (`agy`, also `antigravity`)"
