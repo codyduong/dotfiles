@@ -3,6 +3,10 @@
 # the task's environment from the registry, so the user variables below (and MISE_INSTALLS_DIR for the shim) reach
 # it. conhost --headless gives the server a console nobody sees.
 $ErrorActionPreference = 'Stop'
+# The shim, not whatever `Get-Command ollama` finds first: a mise-activated shell puts the versioned install dir ahead,
+# and that path is gone after a mise upgrade. Checked before anything is written.
+$ollama = Join-Path $env:LOCALAPPDATA 'mise\shims\ollama.exe'
+if (-not (Test-Path $ollama)) { throw "ollama-serve needs $ollama; install the ollama item first" }
 $vars = [ordered]@{
     OLLAMA_CONTEXT_LENGTH = '65536'  # Ollama's Claude Code page asks for 64k or more
     OLLAMA_KV_CACHE_TYPE  = 'q8_0'   # about half the memory of the default f16 KV cache, "no noticeable impact" (FAQ)
@@ -11,7 +15,7 @@ $vars = [ordered]@{
 foreach ($name in $vars.Keys) {
     [Environment]::SetEnvironmentVariable($name, $vars[$name], 'User')
 }
-$ollama = (Get-Command ollama -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+# Re-registering doesn't restart a server that is already running: changed values above apply at the next logon.
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"$ollama`" serve"
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
