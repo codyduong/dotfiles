@@ -82,6 +82,27 @@ checksum_source = "mise-versions"
 url = "https://github.com/LGUG2Z/komorebi/releases/download/v0.1.41/komorebi-0.1.41-x86_64-pc-windows-msvc.zip"
 url_api = "https://api.github.com/repos/LGUG2Z/komorebi/releases/assets/411317335"
 
+[[tools."aqua:anomalyco/opencode"]]
+version = "2.4.3"
+backend = "aqua:anomalyco/opencode"
+specifiers = ["latest"]
+
+[tools."aqua:anomalyco/opencode"."platforms.linux-arm64"]
+checksum = "sha256:6c7390a391917b0c241a1530b2efb40ac7255d9a2c49dd363f5c7dc8178adaeb"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-linux-arm64.tar.gz"
+
+[tools."aqua:anomalyco/opencode"."platforms.linux-x64"]
+checksum = "sha256:1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-linux-x64.tar.gz"
+
+[tools."aqua:anomalyco/opencode"."platforms.macos-arm64"]
+checksum = "sha256:81a7abcf4587e2d48ff814206a41ae9ff3937efec155eb4e74d4ba034e678233"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-darwin-arm64.zip"
+
+[tools."aqua:anomalyco/opencode"."platforms.windows-x64"]
+checksum = "sha256:4b78df40b66b70bb1f7c02690294d4a0467c38f4563b2f35309b402bc77ad92d"
+url = "https://opencode.ai/files/bin/2.4.3/opencode-windows-x64.zip"
+
 [[tools."aqua:boyter/scc"]]
 version = "4.1.0"
 backend = "aqua:boyter/scc"
@@ -1317,14 +1338,6 @@ checksum = "sha256:0114b9f103d783b96f14390cf7f11d0fa360040b3ee9941f370fdee503cca
 checksum_source = "mise-versions"
 url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-windows-amd64.zip"
 url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802048707"
-
-[[tools.opencode]]
-version = "2.4.3"
-backend = "npm:@opencode/cli"
-specifiers = ["latest"]
-
-[tools.opencode.options]
-allow_builds = '["@opencode/cli"]'
 
 [[tools.oxipng]]
 version = "10.2.1"

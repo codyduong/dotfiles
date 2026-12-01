@@ -12,8 +12,10 @@ windows = "script:ollama-serve"
 note = "logon task running `ollama serve`, and the server's user environment (64k context, q8_0 KV cache)"
 
 [opencode]
-any = "mise:opencode"
-note = "TUI agent for any provider, including Ollama directly"
+# The GitHub release, not mise's default npm:@opencode/cli: that package swaps its bin/opencode.exe stub for the real
+# binary in a postinstall script, which mise's npm installs skip, leaving a text file Windows refuses to run.
+any = "mise:aqua:anomalyco/opencode"
+note = "TUI agent for any provider, including Ollama directly (`ollama launch opencode`)"
 
 [kimi-code]
 any = "mise:npm:@moonshot-ai/kimi-code"
