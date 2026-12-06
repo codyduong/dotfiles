@@ -40,6 +40,22 @@ local config = {
 	adjust_window_size_when_changing_font_size = false,
 	window_decorations = komorebi_running and "RESIZE" or "TITLE|RESIZE",
 
+	-- the 20240203 defaults link "(https://x.com)" as "https://x.com)": the longest match wins, and the rule that keeps
+	-- a trailing ")" outlengths the parens rule. wezterm main (dd7ae90f1) still links "(https://x/a_(b))" as
+	-- "https://x/a_(b))". So a URL here may hold "(...)" groups one level deep, and a ")" without its "(" ends it.
+	hyperlink_rules = {
+		-- URLs wrapped in brackets, e.g. [http://foo] (http://foo) <http://foo>
+		{ regex = [[\((\w+://\S+)\)]], format = "$1", highlight = 1 },
+		{ regex = [=[\[(\w+://\S+)\]]=], format = "$1", highlight = 1 },
+		{ regex = [[<(\w+://\S+)>]], format = "$1", highlight = 1 },
+		-- ending in a "(...)" group or a _, /, - or alphanumeric, so trailing punctuation stays out
+		{ regex = [[\b\w+://(?:[^\s()]|\([^\s()]*\))*(?:[_/a-zA-Z0-9-]|\([^\s()]*\))]], format = "$0" },
+		-- the same without a scheme when it starts with www., the one prefix GitHub Markdown links bare
+		{ regex = [[\bwww\.(?:[^\s()]|\([^\s()]*\))*(?:[_/a-zA-Z0-9-]|\([^\s()]*\))]], format = "https://$0" },
+		-- implicit mailto link
+		{ regex = [[\b\w+@[\w-]+(\.[\w-]+)+\b]], format = "mailto:$0" },
+	},
+
 	-- use custom leaders
 	leader = { key = "_", mods = "SHIFT|CTRL|SUPER|ALT" },
 	disable_default_key_bindings = true,
