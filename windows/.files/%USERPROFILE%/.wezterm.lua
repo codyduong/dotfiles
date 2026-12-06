@@ -50,6 +50,8 @@ local config = {
 		{ regex = [[<(\w+://\S+)>]], format = "$1", highlight = 1 },
 		-- ending in a "(...)" group or a _, /, - or alphanumeric, so trailing punctuation stays out
 		{ regex = [[\b\w+://(?:[^\s()]|\([^\s()]*\))*(?:[_/a-zA-Z0-9-]|\([^\s()]*\))]], format = "$0" },
+		-- the same without a scheme when it starts with www., the one prefix GitHub Markdown links bare
+		{ regex = [[\bwww\.(?:[^\s()]|\([^\s()]*\))*(?:[_/a-zA-Z0-9-]|\([^\s()]*\))]], format = "https://$0" },
 		-- implicit mailto link
 		{ regex = [[\b\w+@[\w-]+(\.[\w-]+)+\b]], format = "mailto:$0" },
 	},
