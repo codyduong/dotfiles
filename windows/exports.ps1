@@ -32,6 +32,7 @@ Update-EnvPathIfNot (Join-Path -Path $env:APPDATA -ChildPath 'Python\Scripts')
 Update-EnvPathIfNot $msys2Path
 Update-EnvPathIfNot $mingwPath
 Update-EnvPathIfNot (Join-Path $env:LOCALAPPDATA "Programs\ILSpy")
+Update-EnvPathIfNot (Join-Path $env:LOCALAPPDATA "Programs\bd")
 Update-EnvPathIfNot (Join-Path ([System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::ProgramFiles)) "PowerShell\7")
 Update-EnvPathIfNot (Join-Path $env:LOCALAPPDATA "Programs\oh-my-posh\bin")
 Update-EnvPathIfNot (Join-Path $env:ProgramFiles "\Neovim\bin")
